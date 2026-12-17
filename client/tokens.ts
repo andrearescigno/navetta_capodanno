@@ -17,3 +17,31 @@ export function addToken(s: Storage, t: string): void {
 export function removeToken(s: Storage, t: string): void {
   s.setItem(KEY, JSON.stringify(readTokens(s).filter((x) => x !== t)));
 }
+
+function memoryStorage(): Storage {
+  const m = new Map<string, string>();
+  return {
+    get length() { return m.size; },
+    clear: () => m.clear(),
+    getItem: (k) => m.get(k) ?? null,
+    key: (i) => [...m.keys()][i] ?? null,
+    removeItem: (k) => void m.delete(k),
+    setItem: (k, v) => void m.set(k, String(v)),
+  };
+}
+
+/**
+ * Returns the browser storage when it can be read and written; otherwise (cookies blocked,
+ * sandboxed webviews) an in-memory stand-in, so booking still works for this visit.
+ */
+export function openStorage(get: () => Storage): Storage {
+  try {
+    const s = get();
+    const probe = '__navetta_probe__';
+    s.setItem(probe, '1');
+    s.removeItem(probe);
+    return s;
+  } catch {
+    return memoryStorage();
+  }
+}

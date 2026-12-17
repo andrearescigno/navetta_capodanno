@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { addToken, readTokens, removeToken } from '../client/tokens';
+import { addToken, openStorage, readTokens, removeToken } from '../client/tokens';
 
 function memoryStorage(): Storage {
   const m = new Map<string, string>();
@@ -33,4 +33,24 @@ it('treats corrupted storage as empty', () => {
   expect(readTokens(s)).toEqual([]);
   s.setItem('navetta.tokens', '{"a":1}');
   expect(readTokens(s)).toEqual([]);
+});
+
+it('falls back to memory when storage access throws', () => {
+  const s = openStorage(() => { throw new Error('SecurityError'); });
+  addToken(s, 'a');
+  expect(readTokens(s)).toEqual(['a']);
+});
+
+it('falls back to memory when storage writes throw', () => {
+  const broken = memoryStorage();
+  broken.setItem = () => { throw new Error('QuotaExceeded'); };
+  const s = openStorage(() => broken);
+  addToken(s, 'a');
+  expect(readTokens(s)).toEqual(['a']);
+});
+
+it('uses the real storage when it works', () => {
+  const real = memoryStorage();
+  addToken(openStorage(() => real), 'a');
+  expect(readTokens(real)).toEqual(['a']);
 });

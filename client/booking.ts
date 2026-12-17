@@ -1,4 +1,4 @@
-import { addToken, readTokens, removeToken } from './tokens';
+import { addToken, openStorage, readTokens, removeToken } from './tokens';
 
 type BookingView = { token: string; name: string; outTrip: number; retTrip: number; paid: boolean };
 
@@ -6,7 +6,7 @@ const main = document.getElementById('booking') as HTMLElement | null;
 const mine = document.getElementById('mine') as HTMLElement | null;
 const bookBtn = document.getElementById('book-btn') as HTMLButtonElement | null;
 const form = document.getElementById('book-form') as HTMLFormElement | null;
-const store = window.localStorage;
+const store = openStorage(() => window.localStorage);
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -17,6 +17,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
 
 function ticket(b: BookingView): HTMLElement {
   const wrap = el('article', 'mine-item');
+  wrap.dataset.token = b.token;
   const tk = el('div', 'tk own');
   tk.setAttribute('aria-label', `Biglietto di ${b.name}`);
   const stub = el('div', 'stub');
@@ -35,6 +36,8 @@ function ticket(b: BookingView): HTMLElement {
     pay.target = '_blank';
     pay.rel = 'noopener';
     actions.append(pay);
+  } else if (!b.paid) {
+    actions.append(el('p', 'note', "Per pagare chiedi all'organizzatore."));
   }
   const link = `${location.origin}/p/${b.token}`;
   const copy = el('button', 'ghost', 'Copia link');
@@ -66,8 +69,17 @@ async function fetchBooking(token: string): Promise<BookingView | null> {
 async function renderMine(): Promise<void> {
   if (!mine) return;
   const views = (await Promise.all(readTokens(store).map(fetchBooking))).filter((b): b is BookingView => b !== null);
-  mine.replaceChildren(...views.map(ticket));
-  if (bookBtn && views.length > 0) bookBtn.textContent = 'Prenota un altro posto';
+  for (const v of views) showTicket(v);
+}
+
+/** Adds or refreshes one personal ticket without touching the others. */
+function showTicket(b: BookingView): void {
+  if (!mine) return;
+  const fresh = ticket(b);
+  const old = [...mine.children].find((e) => (e as HTMLElement).dataset.token === b.token);
+  if (old) old.replaceWith(fresh);
+  else mine.append(fresh);
+  if (bookBtn) bookBtn.textContent = 'Prenota un altro posto';
 }
 
 async function refreshTrips(): Promise<void> {
@@ -110,8 +122,9 @@ form?.addEventListener('submit', async (ev) => {
       addToken(store, j.booking.token);
       form.hidden = true;
       if (bookBtn) bookBtn.hidden = false;
-      await Promise.all([renderMine(), refreshTrips()]);
-      mine?.lastElementChild?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      showTicket(j.booking);
+      mine?.querySelector(`[data-token="${CSS.escape(j.booking.token)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      refreshTrips().catch(() => {});
     } else if (r.status === 400) {
       showErrors(j.errors && Object.keys(j.errors).length ? j.errors : { form: 'Controlla i dati e riprova.' });
     } else if (r.status === 409) {
