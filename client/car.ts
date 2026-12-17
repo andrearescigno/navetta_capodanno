@@ -1,6 +1,6 @@
 import {
   BoxGeometry, CylinderGeometry, ExtrudeGeometry, Group, Mesh, MeshBasicMaterial, MeshPhysicalMaterial,
-  MeshStandardMaterial, Shape, ShapeGeometry, Sprite, TorusGeometry,
+  MeshStandardMaterial, PlaneGeometry, Shape, ShapeGeometry, Sprite, Texture, TorusGeometry,
 } from 'three';
 
 /** Kia Carens III (2013–2019), metres. */
@@ -15,6 +15,12 @@ export type CarParts = {
 };
 
 type Glow = (color: number, size: number, opacity: number) => Sprite;
+
+/** Draws the text of a badge or number plate; absent in tests and when no canvas is available. */
+export type Decal = (kind: 'badge' | 'plate', text: string) => Texture | null;
+
+export const BADGE_TEXT = 'KIA';
+export const PLATE_TEXT = 'RESCIO';
 
 const BEVEL = 0.05; // rounding of the body edges; the side profile below is inset by this much
 const FRONT_AXLE = -1.3775;
@@ -118,7 +124,7 @@ function wheel(rubber: MeshStandardMaterial, alloy: MeshStandardMaterial, side: 
 }
 
 /** A white Kia Carens III seen from behind, driving towards -z, wheels on y = 0. */
-export function buildCarens(glow: Glow): CarParts {
+export function buildCarens(glow: Glow, decal?: Decal): CarParts {
   const group = new Group();
   const paint = new MeshPhysicalMaterial({ color: 0xf3f4f1, roughness: 0.3, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.08 });
   const glass = new MeshPhysicalMaterial({ color: 0x0b0f16, roughness: 0.05, metalness: 0.2, clearcoat: 1 });
@@ -178,12 +184,27 @@ export function buildCarens(glow: Glow): CarParts {
   badge.scale.set(1.7, 1, 1);
   badge.position.set(0, 0.9, 2.258);
   const plateFrame = box(0.58, 0.15, 0.012, black, 0, 0.77, 2.258);
-  const plate = box(0.52, 0.11, 0.01, new MeshStandardMaterial({ color: 0xf4f4ee, roughness: 0.5 }), 0, 0.77, 2.266);
-  const plateBlue = box(0.045, 0.11, 0.011, new MeshStandardMaterial({ color: 0x1f3fa6, roughness: 0.5 }), -0.237, 0.77, 2.267);
+  const plateTex = decal?.('plate', PLATE_TEXT) ?? null;
+  const plateMat = plateTex
+    ? new MeshStandardMaterial({ map: plateTex, roughness: 0.5, emissive: 0xffffff, emissiveMap: plateTex, emissiveIntensity: 0.3 }) // lit by the plate light
+    : new MeshStandardMaterial({ color: 0xf4f4ee, roughness: 0.5 });
+  const plate = new Mesh(new PlaneGeometry(0.52, 0.11), plateMat);
+  plate.position.set(0, 0.77, 2.266);
+  group.add(plate);
+  if (!plateTex) group.add(box(0.045, 0.11, 0.011, new MeshStandardMaterial({ color: 0x1f3fa6, roughness: 0.5 }), -0.237, 0.77, 2.267));
+  const badgeTex = decal?.('badge', BADGE_TEXT) ?? null;
+  if (badgeTex) {
+    const face = new Mesh(
+      new PlaneGeometry(0.184, 0.104),
+      new MeshStandardMaterial({ map: badgeTex, transparent: true, roughness: 0.35, metalness: 0.4 }),
+    );
+    face.position.set(0, 0.9, 2.259);
+    group.add(face);
+  }
   const diffuser = box(1.5, 0.13, 0.06, black, 0, 0.3, 2.235);
   const bumperLine = box(1.7, 0.008, 0.01, black, 0, 0.6, 2.262);
   group.add(bumperLine);
-  group.add(badge, plateFrame, plate, plateBlue, diffuser);
+  group.add(badge, plateFrame, diffuser);
 
   // Roof rails, mirrors.
   for (const s of [-1, 1]) {

@@ -1,4 +1,4 @@
-import { Box3, Sprite, Vector3 } from 'three';
+import { Box3, Mesh, MeshStandardMaterial, Sprite, Texture, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { buildCarens, CARENS } from '../client/car';
 
@@ -31,5 +31,23 @@ describe('buildCarens', () => {
   it('faces -z with the tail lights at the back', () => {
     expect(car.tailGlows.length).toBeGreaterThanOrEqual(2);
     for (const g of car.tailGlows) expect(g.position.z).toBeGreaterThan(2);
+  });
+
+  it('writes KIA in the badge and RESCIO on the number plate', () => {
+    const asked: string[] = [];
+    const textures = new Map<string, Texture>();
+    const parts = buildCarens(() => new Sprite(), (kind, text) => {
+      asked.push(`${kind}:${text}`);
+      const t = new Texture();
+      textures.set(kind, t);
+      return t;
+    });
+    expect(asked.sort()).toEqual(['badge:KIA', 'plate:RESCIO']);
+    const maps: Texture[] = [];
+    parts.group.traverse((o) => {
+      if (o instanceof Mesh && o.material instanceof MeshStandardMaterial && o.material.map) maps.push(o.material.map);
+    });
+    expect(maps).toContain(textures.get('badge'));
+    expect(maps).toContain(textures.get('plate'));
   });
 });

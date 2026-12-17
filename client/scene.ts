@@ -2,10 +2,10 @@ import {
   ACESFilmicToneMapping, AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry,
   DirectionalLight, Float32BufferAttribute, Fog, HemisphereLight, InstancedMesh, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, Points, PointsMaterial, Scene,
-  PMREMGenerator, SpotLight, Sprite, SpriteMaterial, WebGLRenderer,
+  PMREMGenerator, SpotLight, Sprite, SpriteMaterial, SRGBColorSpace, WebGLRenderer,
 } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { buildCarens } from './car';
+import { buildCarens, type Decal } from './car';
 import { sceneState } from './sceneState';
 
 const NIGHT = 0x161c2a;
@@ -23,6 +23,82 @@ function shadowTexture(): CanvasTexture {
   g.fillStyle = r;
   g.fillRect(0, 0, 128, 128);
   return new CanvasTexture(c);
+}
+
+const DECAL_FONT = '"Archivo", "Arial Narrow", Arial, sans-serif';
+
+/** Italian number plate: blue EU band on the left, blue band on the right, black text. */
+function drawPlate(g: CanvasRenderingContext2D, text: string): void {
+  const w = g.canvas.width, h = g.canvas.height;
+  g.fillStyle = '#f6f6f2';
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = '#1f3fa6';
+  g.fillRect(0, 0, 92, h);
+  g.fillRect(w - 92, 0, 92, h);
+  g.fillStyle = '#ffd400';
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    g.beginPath();
+    g.arc(46 + Math.cos(a) * 26, 70 + Math.sin(a) * 26, 4.5, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.fillStyle = '#ffffff';
+  g.font = `bold 64px ${DECAL_FONT}`;
+  g.textAlign = 'center';
+  g.textBaseline = 'alphabetic';
+  g.fillText('I', 46, 196);
+  g.fillStyle = '#111111';
+  g.font = `700 172px ${DECAL_FONT}`;
+  g.textBaseline = 'middle';
+  const max = w - 2 * 92 - 60;
+  const scale = Math.min(1, max / g.measureText(text).width);
+  g.save();
+  g.translate(w / 2, h / 2 + 6);
+  g.scale(scale, 1);
+  g.fillText(text, 0, 0);
+  g.restore();
+}
+
+/** Oval badge: dark red field with silver letters (the ring itself is modelled in chrome). */
+function drawBadge(g: CanvasRenderingContext2D, text: string): void {
+  const w = g.canvas.width, h = g.canvas.height;
+  g.clearRect(0, 0, w, h);
+  const field = g.createLinearGradient(0, 0, 0, h);
+  field.addColorStop(0, '#c4222d');
+  field.addColorStop(1, '#7d0f17');
+  g.fillStyle = field;
+  g.beginPath();
+  g.ellipse(w / 2, h / 2, w / 2 - 2, h / 2 - 2, 0, 0, Math.PI * 2);
+  g.fill();
+  const metal = g.createLinearGradient(0, h * 0.25, 0, h * 0.75);
+  metal.addColorStop(0, '#ffffff');
+  metal.addColorStop(1, '#b9bec6');
+  g.fillStyle = metal;
+  g.font = `800 ${Math.round(h * 0.62)}px ${DECAL_FONT}`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(text, w / 2, h / 2 + h * 0.03);
+}
+
+/** Canvas textures for badge and plate, redrawn once the self-hosted font has loaded. */
+function decalTextures(anisotropy: number): Decal {
+  return (kind, text) => {
+    const c = document.createElement('canvas');
+    c.width = kind === 'plate' ? 1040 : 368;
+    c.height = kind === 'plate' ? 220 : 208;
+    const g = c.getContext('2d');
+    if (!g) return null;
+    const draw = () => (kind === 'plate' ? drawPlate(g, text) : drawBadge(g, text));
+    draw();
+    const t = new CanvasTexture(c);
+    t.colorSpace = SRGBColorSpace;
+    t.anisotropy = anisotropy;
+    document.fonts?.load(`800 64px "Archivo"`).then(() => {
+      draw();
+      t.needsUpdate = true;
+    }).catch(() => {});
+    return t;
+  };
 }
 
 function glowTexture(): CanvasTexture {
@@ -125,7 +201,7 @@ function start(): void {
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = 0.35;
 
-  const car = buildCarens(glow);
+  const car = buildCarens(glow, decalTextures(renderer.capabilities.getMaxAnisotropy()));
   // Contact shadow under the car.
   const shadow = new Mesh(
     new PlaneGeometry(2.5, 5.6),
