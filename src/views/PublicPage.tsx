@@ -4,6 +4,9 @@ import { CAPACITY } from '../config';
 import { Layout } from './Layout';
 import { TripTicket } from './TripTicket';
 
+// Runs in <head>: without WebGL or with reduced motion the intro becomes a static image.
+const NO_3D = "(function(){var d=document.documentElement,ok=false;try{var c=document.createElement('canvas');ok=!!(c.getContext('webgl2')||c.getContext('webgl'))}catch(e){}if(!ok||matchMedia('(prefers-reduced-motion: reduce)').matches)d.classList.add('no-3d')})();";
+
 export type PageState = 'open' | 'sold_out' | 'closed';
 
 export function pageState(board: Board): PageState {
@@ -15,7 +18,7 @@ export function pageState(board: Board): PageState {
 export function PublicPage(props: { board: Board; paypal: string; token?: string }) {
   const state = pageState(props.board);
   return (
-    <Layout title="Navetta per Capodanno" css="/css/site.css">
+    <Layout title="Navetta per Capodanno" css="/css/site.css" head={<script dangerouslySetInnerHTML={{ __html: NO_3D }} />}>
       <section id="intro" aria-label="Introduzione">
         <div class="stage">
           <canvas id="scene" aria-hidden="true"></canvas>
@@ -65,6 +68,7 @@ export function PublicPage(props: { board: Board; paypal: string; token?: string
         )}
       </main>
       <script type="module" src="/js/booking.js"></script>
+      <script type="module" src="/js/scene.js"></script>
     </Layout>
   );
 }

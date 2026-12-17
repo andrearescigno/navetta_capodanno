@@ -50,6 +50,17 @@ describe('GET /', () => {
   });
 });
 
+describe('3D intro wiring', () => {
+  it('loads the scene separately and decides the fallback before paint', async () => {
+    const html = await page();
+    expect(html).toContain('<script type="module" src="/js/scene.js">');
+    expect(html).toContain('<script type="module" src="/js/booking.js">');
+    expect(html.indexOf("classList.add('no-3d')")).toBeGreaterThan(-1);
+    expect(html.indexOf("classList.add('no-3d')")).toBeLessThan(html.indexOf('<body'));
+    expect(html).toContain('/img/hero-fallback.webp');
+  });
+});
+
 describe('GET /p/:token', () => {
   it('sets data-token', async () => {
     const html = await page('/p/abc_DEF-123');
