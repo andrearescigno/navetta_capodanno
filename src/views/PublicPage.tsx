@@ -22,7 +22,7 @@ export function PublicPage(props: { board: Board; paypal: string; token?: string
       <section id="intro" aria-label="Introduzione">
         <div class="stage">
           <canvas id="scene" aria-hidden="true"></canvas>
-          <img class="hero-fallback" src="/img/hero-fallback.webp" alt="Una macchina di notte su una strada illuminata dai lampioni" />
+          <img class="hero-fallback" src="/img/hero-fallback.webp" alt="Una monovolume bianca di notte su una strada illuminata dai lampioni" />
           <div class="title" id="title">
             <h1>Navetta per <br />Capodanno</h1>
             <p>Ti porto alla festa e ti riporto a casa. 20&nbsp;€ per andata e ritorno, 6 posti per giro.</p>

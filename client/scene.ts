@@ -1,14 +1,29 @@
 import {
   ACESFilmicToneMapping, AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry,
-  DirectionalLight, Float32BufferAttribute, Fog, Group, HemisphereLight, InstancedMesh, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, PointLight, Points, PointsMaterial, Scene,
-  SpotLight, Sprite, SpriteMaterial, WebGLRenderer,
+  DirectionalLight, Float32BufferAttribute, Fog, HemisphereLight, InstancedMesh, Mesh, MeshBasicMaterial,
+  MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, Points, PointsMaterial, Scene,
+  PMREMGenerator, SpotLight, Sprite, SpriteMaterial, WebGLRenderer,
 } from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { buildCarens } from './car';
 import { sceneState } from './sceneState';
 
 const NIGHT = 0x161c2a;
-const PAINT = 0xe3ead2;
 const TAIL = 0xff2b36;
+
+/** Soft dark ellipse under the car (stretched to the plane's shape). */
+function shadowTexture(): CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, 'rgba(0,0,0,0.85)');
+  r.addColorStop(0.55, 'rgba(0,0,0,0.6)');
+  r.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 128, 128);
+  return new CanvasTexture(c);
+}
 
 function glowTexture(): CanvasTexture {
   const c = document.createElement('canvas');
@@ -75,66 +90,6 @@ function buildRoad(scene: Scene, glow: (color: number, size: number, opacity: nu
   scene.add(new Points(stars, new PointsMaterial({ color: 0xcfd8ea, size: 0.6, fog: false, transparent: true, opacity: 0.8 })));
 }
 
-type Car = { group: Group; wheels: Mesh[]; tailMat: MeshBasicMaterial; tailGlows: Sprite[] };
-
-/** Low-poly car seen from behind, driving towards -z. */
-function buildCar(glow: (color: number, size: number, opacity: number) => Sprite): Car {
-  const group = new Group();
-  const paint = new MeshStandardMaterial({ color: PAINT, roughness: 0.42, metalness: 0.25 });
-  const dark = new MeshStandardMaterial({ color: 0x1d2026, roughness: 0.6 });
-  const glass = new MeshStandardMaterial({ color: 0x0f141d, roughness: 0.15, metalness: 0.7 });
-
-  const body = new Mesh(new BoxGeometry(1.92, 0.64, 4.4), paint);
-  body.position.y = 0.64;
-  const cabin = new Mesh(new BoxGeometry(1.7, 0.62, 2.4), paint);
-  cabin.position.set(0, 1.27, 0.2);
-  const rearWin = new Mesh(new PlaneGeometry(1.44, 0.44), glass);
-  rearWin.position.set(0, 1.29, 1.401);
-  group.add(body, cabin, rearWin);
-  for (const s of [-1, 1]) {
-    const w = new Mesh(new PlaneGeometry(2.05, 0.42), glass);
-    w.rotation.y = (s * Math.PI) / 2;
-    w.position.set(s * 0.851, 1.29, 0.2);
-    const mirror = new Mesh(new BoxGeometry(0.16, 0.12, 0.22), paint);
-    mirror.position.set(s * 1.04, 1.05, -0.95);
-    group.add(w, mirror);
-  }
-  const bumper = new Mesh(new BoxGeometry(1.98, 0.2, 0.14), dark);
-  bumper.position.set(0, 0.38, 2.2);
-  const plate = new Mesh(new BoxGeometry(0.52, 0.12, 0.02), new MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.5 }));
-  plate.position.set(0, 0.64, 2.205);
-  group.add(bumper, plate);
-
-  const tailMat = new MeshBasicMaterial({ color: TAIL });
-  const tailGlows: Sprite[] = [];
-  for (const s of [-1, 1]) {
-    const t = new Mesh(new BoxGeometry(0.44, 0.14, 0.04), tailMat);
-    t.position.set(s * 0.7, 0.8, 2.215);
-    const g = glow(TAIL, 0.9, 0.9);
-    g.position.set(s * 0.7, 0.8, 2.3);
-    group.add(t, g);
-    tailGlows.push(g);
-  }
-  const tailLight = new PointLight(TAIL, 1.6, 5, 1.6);
-  tailLight.position.set(0, 0.15, 3.4);
-  const head = new SpotLight(0xfff0cf, 60, 45, 0.5, 0.6, 1.2);
-  head.position.set(0, 0.8, -2.3);
-  head.target.position.set(0, 0, -22);
-  group.add(tailLight, head, head.target);
-
-  const wheels: Mesh[] = [];
-  for (const x of [-0.92, 0.92]) {
-    for (const z of [-1.45, 1.4]) {
-      const w = new Mesh(new CylinderGeometry(0.37, 0.37, 0.3, 22), dark);
-      w.rotation.z = Math.PI / 2;
-      w.position.set(x, 0.37, z);
-      group.add(w);
-      wheels.push(w);
-    }
-  }
-  return { group, wheels, tailMat, tailGlows };
-}
-
 function start(): void {
   const root = document.documentElement;
   if (root.classList.contains('no-3d')) return;
@@ -164,7 +119,30 @@ function start(): void {
     return s;
   };
   buildRoad(scene, glow);
-  const car = buildCar(glow);
+
+  // Soft reflections on the white paint and the glass.
+  const pmrem = new PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.35;
+
+  const car = buildCarens(glow);
+  // Contact shadow under the car.
+  const shadow = new Mesh(
+    new PlaneGeometry(2.5, 5.6),
+    new MeshBasicMaterial({ map: shadowTexture(), transparent: true, depthWrite: false }),
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.012;
+  car.group.add(shadow);
+  // Red glow of the tail lights on the road behind, without tinting the white tailgate.
+  const tailOnRoad = new SpotLight(TAIL, 4, 7, 0.9, 0.8, 1.5);
+  tailOnRoad.position.set(0, 0.5, 2.45);
+  tailOnRoad.target.position.set(0, 0, 5);
+  // Headlights lighting the road ahead.
+  const head = new SpotLight(0xfff0cf, 60, 45, 0.5, 0.6, 1.2);
+  head.position.set(0, 0.8, -2.4);
+  head.target.position.set(0, 0, -22);
+  car.group.add(tailOnRoad, tailOnRoad.target, head, head.target);
   scene.add(car.group);
 
   const camera = new PerspectiveCamera(40, 1, 0.1, 500);
@@ -188,7 +166,7 @@ function start(): void {
     const s = sceneState(p);
     car.group.position.z = s.carZ;
     car.group.position.y = p < 0.01 ? Math.sin(now * 0.045) * 0.006 : 0; // motore al minimo
-    for (const w of car.wheels) w.rotation.x = s.carZ / 0.37;
+    for (const w of car.wheels) w.rotation.x = s.carZ / 0.32;
     car.tailMat.color.setRGB(s.brake, 0.17 * s.brake, 0.21 * s.brake);
     for (const g of car.tailGlows) (g.material as SpriteMaterial).opacity = 0.9 * s.brake;
 
