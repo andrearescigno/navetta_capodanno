@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "navetta-capodanno",
+  "main": "src/index.tsx",
+  "compatibility_date": "2026-12-17",
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "navetta-db",
+      // Sostituisci con l'ID restituito da `npx wrangler d1 create navetta-db`
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": { "PAYPAL_ME_USER": "" }
+}
