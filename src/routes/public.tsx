@@ -1,7 +1,10 @@
 import { Hono } from 'hono';
 import type { Bindings } from '../env';
 import { createBooking, getBookingByToken, type Booking } from '../db/bookings';
+import { getBoard } from '../db/bookings';
 import { cleanName, normalizePhone } from '../lib/normalize';
+import { paypalUrl } from '../config';
+import { PublicPage } from '../views/PublicPage';
 
 export type BookingView = { token: string; name: string; outTrip: number; retTrip: number; paid: boolean };
 
@@ -46,4 +49,18 @@ publicApi.get('/api/bookings/:token', async (c) => {
   const b = await getBookingByToken(c.env.DB, c.req.param('token'));
   if (!b) return c.json({ error: 'not_found' }, 404);
   return c.json(toView(b));
+});
+
+const TOKEN_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+async function renderPage(c: { env: Bindings; html: (h: string) => Response }, token?: string) {
+  const board = await getBoard(c.env.DB);
+  const page = <PublicPage board={board} paypal={paypalUrl(c.env.PAYPAL_ME_USER)} token={token} />;
+  return c.html('<!DOCTYPE html>' + page.toString());
+}
+
+publicApi.get('/', (c) => renderPage(c));
+publicApi.get('/p/:token', (c) => {
+  const t = c.req.param('token');
+  return renderPage(c, TOKEN_RE.test(t) ? t : undefined);
 });
