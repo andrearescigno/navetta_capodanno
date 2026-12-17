@@ -13,5 +13,7 @@
       "migrations_dir": "migrations"
     }
   ],
-  "vars": { "PAYPAL_ME_USER": "" }
+  // PAYPAL_ME_USER, ADMIN_PASSWORD e SESSION_SECRET si impostano nel pannello Cloudflare
+  // (e in .dev.vars in locale): non metterli qui, il deploy li sovrascriverebbe.
+  "keep_vars": true
 }

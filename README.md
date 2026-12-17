@@ -1,0 +1,59 @@
+# Navetta per Capodanno
+
+Sito per prenotare la navetta di Capodanno: giri di andata e di ritorno da 6 posti, 20 € a persona pagati con PayPal, pagina admin per segnare i pagamenti. Gira gratis su Cloudflare Workers con database D1 e si aggiorna da solo a ogni push su GitHub.
+
+- Pagina pubblica: `/`
+- Link personale di una prenotazione: `/p/<codice>`
+- Pagina admin: `/admin`
+
+Specifica e piano: cartella [`Claude-outputs/`](Claude-outputs/).
+
+## Mettere il sito online (una volta sola)
+
+Servono Node.js 20 o più recente e un account GitHub.
+
+1. **Crea l'account Cloudflare** (gratuito) su <https://dash.cloudflare.com/sign-up>.
+2. **Crea il repository su GitHub** (anche privato) e carica il progetto:
+   ```powershell
+   git remote add origin https://github.com/<tuo-utente>/navetta-capodanno.git
+   git push -u origin main
+   ```
+3. **Crea il database D1** dal computer:
+   ```powershell
+   npx wrangler login
+   npx wrangler d1 create navetta-db
+   ```
+   Il comando stampa un `database_id`: copialo in `wrangler.jsonc` al posto di `00000000-0000-0000-0000-000000000000`, poi fai commit e push.
+4. **Collega GitHub a Cloudflare.** Nel pannello Cloudflare vai su *Workers & Pages* → *Create* → *Import a repository*, collega il tuo account GitHub e scegli il repository. Imposta:
+   - **Build command:** `npm run build`
+   - **Deploy command:** `npm run deploy` (applica le migrazioni del database e pubblica)
+   - **Branch di produzione:** `main`
+5. **Imposta password e PayPal.** Nel Worker appena creato vai su *Settings* → *Variables and Secrets* e aggiungi:
+   - `ADMIN_PASSWORD` (tipo *Secret*): la password della pagina admin.
+   - `SESSION_SECRET` (tipo *Secret*): una stringa casuale lunga, per esempio generata con `node -e "console.log(crypto.randomUUID()+crypto.randomUUID())"`.
+   - `PAYPAL_ME_USER` (tipo *Text*): il tuo nome utente PayPal.me (la parte dopo `paypal.me/`).
+6. **Fai un push** (anche vuoto: `git commit --allow-empty -m "deploy" && git push`) e aspetta che la build finisca nella scheda *Deployments*. Poi apri `https://navetta-capodanno.<tuo-sottodominio>.workers.dev/health`: deve rispondere `ok`.
+7. **Prova tutto prima di condividere:** prenotati una volta dal telefono, verifica che il pulsante PayPal apra il tuo link con 20 €, entra in `/admin`, segna la prova come pagata e poi eliminala. Imposta il numero di giri e condividi il link su WhatsApp.
+
+Da quel momento ogni push su `main` aggiorna il sito da solo.
+
+**Se la build fallisce sul passo delle migrazioni** (errore di permessi su D1): esegui una volta dal computer `npx wrangler d1 migrations apply navetta-db --remote`, poi nel pannello cambia il *Deploy command* in `npx wrangler deploy`. Ricordati di rilanciare quel comando a mano se in futuro aggiungi nuove migrazioni.
+
+## Sviluppo in locale
+
+```powershell
+npm install
+copy .dev.vars.example .dev.vars   # poi modifica i valori
+npx wrangler d1 migrations apply navetta-db --local
+npm run dev                         # http://localhost:8787
+```
+
+- `npm test`: test automatici (Vitest nell'ambiente Workers).
+- `npm run typecheck`: controllo dei tipi TypeScript.
+
+## Come funziona, in breve
+
+- **Hono** su Cloudflare Workers rende le pagine lato server; **D1** salva prenotazioni e impostazioni.
+- L'assegnazione del giro avviene in un'unica istruzione SQL: due prenotazioni simultanee non possono mai portare un giro oltre i 6 posti.
+- `client/booking.ts` gestisce il modulo e i biglietti personali salvati nel browser; `client/scene.ts` disegna l'intro 3D con Three.js. Chi ha "riduci animazioni" attivo o un telefono senza WebGL vede un'immagine statica.
+- Crediti e licenze: [`CREDITS.md`](CREDITS.md).
