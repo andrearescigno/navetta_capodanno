@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import type { Bindings } from '../env';
 import { createBooking, getBookingByToken, type Booking } from '../db/bookings';
 import { getBoard } from '../db/bookings';
@@ -39,7 +39,7 @@ publicApi.post('/api/bookings', async (c) => {
   if (!name || !phone) return c.json({ errors }, 400);
 
   const r = await createBooking(c.env.DB, { name, phone });
-  if (r.status === 'sold_out' || r.status === 'closed') {
+  if (!('booking' in r)) {
     return c.json({ error: r.status, message: MESSAGES[r.status] }, 409);
   }
   return c.json({ created: r.status === 'created', booking: toView(r.booking) }, r.status === 'created' ? 201 : 200);
@@ -53,7 +53,7 @@ publicApi.get('/api/bookings/:token', async (c) => {
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
-async function renderPage(c: { env: Bindings; html: (h: string) => Response }, token?: string) {
+async function renderPage(c: Context<{ Bindings: Bindings }>, token?: string) {
   const board = await getBoard(c.env.DB);
   const page = <PublicPage board={board} paypal={paypalUrl(c.env.PAYPAL_ME_USER)} token={token} />;
   return c.html('<!DOCTYPE html>' + page.toString());

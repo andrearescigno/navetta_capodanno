@@ -1,0 +1,123 @@
+import { Hono } from 'hono';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import type { Bindings } from '../env';
+import { createBooking, deleteBooking, getBoard, listBookings, moveBooking, setPaid, type Direction } from '../db/bookings';
+import { updateSettings } from '../db/settings';
+import { MAX_TRIPS } from '../config';
+import { cleanName, normalizePhone } from '../lib/normalize';
+import { createSession, passwordMatches, verifySession } from '../lib/session';
+import { MESSAGES } from './public';
+import { AdminPage } from '../views/AdminPage';
+import { LoginPage } from '../views/LoginPage';
+
+const COOKIE = 'admin_session';
+const DIR_WORD: Record<Direction, string> = { out: 'andata', ret: 'ritorno' };
+
+/** Message codes carried in the redirect query; text is built here, never taken from the URL. */
+function messageFor(q: URLSearchParams): { text: string; ok: boolean } | undefined {
+  const n = Number(q.get('n'));
+  const d = q.get('d') === 'ret' ? 'ret' : 'out';
+  switch (q.get('m')) {
+    case 'added': return { text: 'Prenotazione aggiunta.', ok: true };
+    case 'exists': return { text: 'Questa persona è già prenotata.', ok: false };
+    case 'sold_out': return { text: MESSAGES.sold_out, ok: false };
+    case 'name': return { text: MESSAGES.name, ok: false };
+    case 'phone': return { text: MESSAGES.phone, ok: false };
+    case 'moved': return { text: 'Spostamento fatto.', ok: true };
+    case 'full': return { text: `Il giro ${n} di ${DIR_WORD[d]} è pieno.`, ok: false };
+    case 'invalid': return { text: 'Giro non valido.', ok: false };
+    case 'not_found': return { text: 'Prenotazione non trovata.', ok: false };
+    case 'paid': return { text: 'Pagamento aggiornato.', ok: true };
+    case 'deleted': return { text: 'Prenotazione eliminata.', ok: true };
+    case 'saved': return { text: 'Impostazioni salvate.', ok: true };
+    case 'range': return { text: `Il numero di giri va da 1 a ${MAX_TRIPS}.`, ok: false };
+    case 'below': return { text: `Ci sono persone nel giro ${n} di ${DIR_WORD[d]}: non puoi scendere sotto ${n} giri.`, ok: false };
+    default: return undefined;
+  }
+}
+
+const back = (params: Record<string, string | number> = {}) => {
+  const q = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]));
+  return `/admin${q.size ? `?${q}` : ''}`;
+};
+
+export const admin = new Hono<{ Bindings: Bindings }>();
+
+// Every state-changing request: same origin (CSRF) and, except login, a valid session.
+admin.post('/admin/*', async (c, next) => {
+  const origin = c.req.header('origin');
+  if (origin && origin !== new URL(c.req.url).origin) return c.text('Origine non valida', 403);
+  if (c.req.path !== '/admin/login') {
+    const ok = await verifySession(getCookie(c, COOKIE), c.env.SESSION_SECRET, Date.now());
+    if (!ok) return c.text('Accesso richiesto', 401);
+  }
+  await next();
+});
+
+admin.get('/admin', async (c) => {
+  const ok = await verifySession(getCookie(c, COOKIE), c.env.SESSION_SECRET, Date.now());
+  if (!ok) return c.html('<!DOCTYPE html>' + (<LoginPage />).toString());
+  const [board, bookings] = await Promise.all([getBoard(c.env.DB), listBookings(c.env.DB)]);
+  const message = messageFor(new URL(c.req.url).searchParams);
+  return c.html('<!DOCTYPE html>' + (<AdminPage board={board} bookings={bookings} message={message} />).toString());
+});
+
+admin.post('/admin/login', async (c) => {
+  const body = await c.req.parseBody();
+  const given = typeof body.password === 'string' ? body.password : '';
+  if (!(await passwordMatches(given, c.env.ADMIN_PASSWORD, c.env.SESSION_SECRET))) {
+    return c.html('<!DOCTYPE html>' + (<LoginPage error="Password sbagliata." />).toString(), 401);
+  }
+  setCookie(c, COOKIE, await createSession(c.env.SESSION_SECRET, Date.now()), {
+    httpOnly: true, secure: true, sameSite: 'Strict', path: '/admin', maxAge: 30 * 24 * 3600,
+  });
+  return c.redirect('/admin', 303);
+});
+
+admin.post('/admin/logout', (c) => {
+  deleteCookie(c, COOKIE, { path: '/admin', secure: true, httpOnly: true, sameSite: 'Strict' });
+  return c.redirect('/admin', 303);
+});
+
+admin.post('/admin/bookings', async (c) => {
+  const body = await c.req.parseBody();
+  const name = typeof body.name === 'string' ? cleanName(body.name) : null;
+  if (!name) return c.redirect(back({ m: 'name' }), 303);
+  const rawPhone = typeof body.phone === 'string' ? body.phone.trim() : '';
+  const phone = rawPhone === '' ? null : normalizePhone(rawPhone);
+  if (rawPhone !== '' && !phone) return c.redirect(back({ m: 'phone' }), 303);
+  const r = await createBooking(c.env.DB, { name, phone, ignoreClosed: true });
+  const m = r.status === 'created' ? 'added' : r.status === 'existing' ? 'exists' : 'sold_out';
+  return c.redirect(back({ m }), 303);
+});
+
+const idOf = (s: string) => (/^\d+$/.test(s) ? Number(s) : -1);
+
+admin.post('/admin/bookings/:id/paid', async (c) => {
+  const body = await c.req.parseBody();
+  const ok = await setPaid(c.env.DB, idOf(c.req.param('id')), body.paid === '1');
+  return c.redirect(back({ m: ok ? 'paid' : 'not_found' }), 303);
+});
+
+admin.post('/admin/bookings/:id/move', async (c) => {
+  const body = await c.req.parseBody();
+  const dir: Direction = body.dir === 'ret' ? 'ret' : 'out';
+  const trip = typeof body.trip === 'string' && /^\d+$/.test(body.trip) ? Number(body.trip) : -1;
+  const r = await moveBooking(c.env.DB, idOf(c.req.param('id')), dir, trip);
+  return c.redirect(back(r === 'ok' ? { m: 'moved' } : { m: r, n: trip, d: dir }), 303);
+});
+
+admin.post('/admin/bookings/:id/delete', async (c) => {
+  const ok = await deleteBooking(c.env.DB, idOf(c.req.param('id')));
+  return c.redirect(back({ m: ok ? 'deleted' : 'not_found' }), 303);
+});
+
+admin.post('/admin/settings', async (c) => {
+  const body = await c.req.parseBody();
+  const num = (v: unknown) => (typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : NaN);
+  const outTrips = num(body.outTrips), retTrips = num(body.retTrips);
+  const inRange = (n: number) => Number.isInteger(n) && n >= 1 && n <= MAX_TRIPS;
+  if (!inRange(outTrips) || !inRange(retTrips)) return c.redirect(back({ m: 'range' }), 303);
+  const r = await updateSettings(c.env.DB, { outTrips, retTrips, bookingsOpen: body.bookingsOpen === 'on' });
+  return c.redirect(back(r.ok ? { m: 'saved' } : { m: 'below', n: r.minTrips, d: r.dir }), 303);
+});

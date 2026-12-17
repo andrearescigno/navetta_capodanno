@@ -1,0 +1,121 @@
+import type { Booking, Board, Direction } from '../db/bookings';
+import { CAPACITY, MAX_TRIPS, PRICE_EUR } from '../config';
+import { Layout } from './Layout';
+
+const DIR_LABEL: Record<Direction, string> = { out: 'Andata', ret: 'Ritorno' };
+
+const romeTime = (utc: string) =>
+  new Date(utc.replace(' ', 'T') + 'Z').toLocaleString('it-IT', { timeZone: 'Europe/Rome', dateStyle: 'short', timeStyle: 'short' });
+
+function confirmDelete(name: string): string {
+  return `return confirm(${JSON.stringify(`Eliminare la prenotazione di ${name}? Il posto torna libero.`)})`;
+}
+
+function MoveForm(props: { b: Booking; dir: Direction; counts: number[] }) {
+  const current = props.dir === 'out' ? props.b.outTrip : props.b.retTrip;
+  const options = props.counts
+    .map((c, i) => ({ n: i + 1, free: CAPACITY - c }))
+    .filter((t) => t.n !== current && t.free > 0);
+  if (options.length === 0) return null;
+  return (
+    <form method="post" action={`/admin/bookings/${props.b.id}/move`} class="inline">
+      <input type="hidden" name="dir" value={props.dir} />
+      <select name="trip" aria-label={`Sposta ${props.b.name} (${DIR_LABEL[props.dir].toLowerCase()})`}>
+        {options.map((t) => <option value={String(t.n)}>{`Giro ${t.n} (${t.free} liberi)`}</option>)}
+      </select>
+      <button type="submit">Sposta</button>
+    </form>
+  );
+}
+
+function Person(props: { b: Booking; dir: Direction; board: Board }) {
+  const { b } = props;
+  const wa = b.phone ? `https://wa.me/${b.phone.replace(/^\+/, '')}` : null;
+  return (
+    <li class={b.paid ? 'paid' : 'due'}>
+      <div class="who">
+        <strong>{b.name}</strong>
+        <span class="state">{b.paid ? 'Pagato' : 'Da pagare'}</span>
+        {b.phone
+          ? <span class="contact"><a href={`tel:${b.phone}`}>{b.phone}</a> <a href={wa!} target="_blank" rel="noopener">WhatsApp</a></span>
+          : <span class="contact muted">senza telefono</span>}
+        <span class="muted">{`${props.dir === 'out' ? `ritorno giro ${b.retTrip}` : `andata giro ${b.outTrip}`}, prenotato il ${romeTime(b.createdAt)}`}</span>
+      </div>
+      <div class="actions">
+        <form method="post" action={`/admin/bookings/${b.id}/paid`} class="inline">
+          <input type="hidden" name="paid" value={b.paid ? '0' : '1'} />
+          <button type="submit">{b.paid ? 'Segna da pagare' : 'Segna pagato'}</button>
+        </form>
+        <MoveForm b={b} dir={props.dir} counts={props.dir === 'out' ? props.board.out : props.board.ret} />
+        <form method="post" action={`/admin/bookings/${b.id}/delete`} class="inline" onsubmit={confirmDelete(b.name)}>
+          <button type="submit" class="danger">Elimina</button>
+        </form>
+      </div>
+    </li>
+  );
+}
+
+function DirectionSection(props: { dir: Direction; board: Board; bookings: Booking[] }) {
+  const counts = props.dir === 'out' ? props.board.out : props.board.ret;
+  const key = props.dir === 'out' ? 'outTrip' : 'retTrip';
+  return (
+    <section>
+      <h2>{DIR_LABEL[props.dir]}</h2>
+      {counts.map((c, i) => {
+        const people = props.bookings.filter((b) => b[key] === i + 1);
+        return (
+          <div class="trip">
+            <h3>{`Giro ${i + 1}`} <span class="muted">{`${c}/${CAPACITY}`}</span></h3>
+            {people.length === 0
+              ? <p class="muted">Nessuno.</p>
+              : <ul>{people.map((b) => <Person b={b} dir={props.dir} board={props.board} />)}</ul>}
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
+export function AdminPage(props: { board: Board; bookings: Booking[]; message?: { text: string; ok: boolean } }) {
+  const total = props.bookings.length;
+  const paid = props.bookings.filter((b) => b.paid).length;
+  const s = props.board.settings;
+  return (
+    <Layout title="Admin · Navetta" css="/css/admin.css">
+      <header>
+        <h1>Navetta, admin</h1>
+        <form method="post" action="/admin/logout"><button type="submit">Esci</button></form>
+      </header>
+      {props.message && <p class={props.message.ok ? 'msg ok' : 'msg err'} role="status">{props.message.text}</p>}
+
+      <dl class="summary">
+        <div><dt>Prenotati</dt><dd>{total}</dd></div>
+        <div><dt>Pagati</dt><dd>{paid}</dd></div>
+        <div><dt>Da pagare</dt><dd>{total - paid}</dd></div>
+        <div><dt>Incassati</dt><dd>{`${paid * PRICE_EUR} € su ${total * PRICE_EUR} €`}</dd></div>
+      </dl>
+
+      <DirectionSection dir="out" board={props.board} bookings={props.bookings} />
+      <DirectionSection dir="ret" board={props.board} bookings={props.bookings} />
+
+      <section>
+        <h2>Aggiungi prenotazione</h2>
+        <form method="post" action="/admin/bookings" class="stack">
+          <label>Nome e cognome<input name="name" required maxlength={60} /></label>
+          <label>Telefono (facoltativo)<input name="phone" type="tel" /></label>
+          <button type="submit">Aggiungi</button>
+        </form>
+      </section>
+
+      <section>
+        <h2>Impostazioni</h2>
+        <form method="post" action="/admin/settings" class="stack">
+          <label>Giri di andata<input name="outTrips" type="number" min={1} max={MAX_TRIPS} value={String(s.outTrips)} required /></label>
+          <label>Giri di ritorno<input name="retTrips" type="number" min={1} max={MAX_TRIPS} value={String(s.retTrips)} required /></label>
+          <label class="check"><input name="bookingsOpen" type="checkbox" checked={s.bookingsOpen} /> Prenotazioni aperte</label>
+          <button type="submit">Salva</button>
+        </form>
+      </section>
+    </Layout>
+  );
+}

@@ -1,0 +1,179 @@
+import { SELF, env } from 'cloudflare:test';
+import { describe, expect, it } from 'vitest';
+import { createBooking, getBookingByToken, listBookings, moveBooking } from '../src/db/bookings';
+import { getSettings } from '../src/db/settings';
+
+const ORIGIN = 'https://x';
+const form = (data: Record<string, string>) => new URLSearchParams(data).toString();
+
+async function login(password = 'test-pass') {
+  return SELF.fetch(`${ORIGIN}/admin/login`, {
+    method: 'POST', redirect: 'manual',
+    headers: { 'content-type': 'application/x-www-form-urlencoded', origin: ORIGIN },
+    body: form({ password }),
+  });
+}
+async function cookie() {
+  const set = (await login()).headers.get('set-cookie') ?? '';
+  return set.split(';')[0];
+}
+async function adminPost(path: string, data: Record<string, string>, extra: Record<string, string> = {}) {
+  return SELF.fetch(`${ORIGIN}${path}`, {
+    method: 'POST', redirect: 'manual',
+    headers: { 'content-type': 'application/x-www-form-urlencoded', origin: ORIGIN, cookie: await cookie(), ...extra },
+    body: form(data),
+  });
+}
+async function panel(query = '') {
+  return (await SELF.fetch(`${ORIGIN}/admin${query}`, { headers: { cookie: await cookie() } })).text();
+}
+async function follow(r: Response) {
+  return panel(new URL(r.headers.get('location')!, ORIGIN).search);
+}
+const add = (name: string, phone: string) => createBooking(env.DB, { name, phone });
+
+describe('login', () => {
+  it('shows the login form without a session', async () => {
+    const html = await (await SELF.fetch(`${ORIGIN}/admin`)).text();
+    expect(html).toContain('Password');
+    expect(html).toContain('Entra');
+  });
+
+  it('wrong password shows "Password sbagliata." and sets no cookie', async () => {
+    const r = await login('nope');
+    expect(r.headers.get('set-cookie')).toBeNull();
+    expect(await r.text()).toContain('Password sbagliata.');
+  });
+
+  it('right password sets a strict, http-only cookie scoped to /admin', async () => {
+    const r = await login();
+    expect(r.status).toBe(303);
+    const c = r.headers.get('set-cookie')!;
+    expect(c).toMatch(/^admin_session=/);
+    expect(c).toMatch(/HttpOnly/i);
+    expect(c).toMatch(/Secure/i);
+    expect(c).toMatch(/SameSite=Strict/i);
+    expect(c).toMatch(/Path=\/admin/);
+  });
+
+  it('logout clears the cookie', async () => {
+    const r = await adminPost('/admin/logout', {});
+    expect(r.headers.get('set-cookie')).toMatch(/admin_session=;/);
+  });
+});
+
+describe('protection', () => {
+  it('actions require session', async () => {
+    const r = await SELF.fetch(`${ORIGIN}/admin/settings`, {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: form({ outTrips: '1', retTrips: '1' }),
+    });
+    expect(r.status).toBe(401);
+  });
+
+  it('cross-origin POST is rejected', async () => {
+    const r = await adminPost('/admin/settings', { outTrips: '1', retTrips: '1' }, { origin: 'https://evil.example' });
+    expect(r.status).toBe(403);
+    expect((await getSettings(env.DB)).outTrips).toBe(4);
+  });
+});
+
+describe('panel', () => {
+  it('lists people by trip and escapes names', async () => {
+    await add('<script>x</script>', '+393330000001');
+    await add('Marco Rossi', '+393330000002');
+    const html = await panel();
+    expect(html).toContain('Marco Rossi');
+    expect(html).toContain('&lt;script&gt;x&lt;/script&gt;');
+    expect(html).not.toContain('<script>x');
+    expect(html).toContain('tel:+393330000002');
+    expect(html).toContain('https://wa.me/393330000002');
+    expect(html).toContain('Andata');
+    expect(html).toContain('Ritorno');
+  });
+
+  it('shows booking time in Italian time', async () => {
+    await add('Uno Uno', '+393330000001');
+    await env.DB.prepare("UPDATE bookings SET created_at = '2026-12-17 16:57:00.000'").run();
+    expect(await panel()).toContain('17/12/26, 17:57');
+  });
+
+  it('summary shows totals', async () => {
+    const a = await add('Uno Uno', '+393330000001');
+    await add('Due Due', '+393330000002');
+    await add('Tre Tre', '+393330000003');
+    if (a.status !== 'created') throw new Error();
+    await adminPost(`/admin/bookings/${a.booking.id}/paid`, { paid: '1' });
+    const html = await panel();
+    expect(html).toMatch(/Prenotati<\/dt>\s*<dd>3</);
+    expect(html).toMatch(/Pagati<\/dt>\s*<dd>1</);
+    expect(html).toMatch(/Da pagare<\/dt>\s*<dd>2</);
+    expect(html).toContain('20 € su 60 €');
+  });
+});
+
+describe('actions', () => {
+  it('mark paid and back', async () => {
+    const a = await add('Uno Uno', '+393330000001');
+    if (a.status !== 'created') throw new Error();
+    const r = await adminPost(`/admin/bookings/${a.booking.id}/paid`, { paid: '1' });
+    expect(r.status).toBe(303);
+    expect((await getBookingByToken(env.DB, a.booking.token))!.paid).toBe(true);
+    await adminPost(`/admin/bookings/${a.booking.id}/paid`, { paid: '0' });
+    expect((await getBookingByToken(env.DB, a.booking.token))!.paid).toBe(false);
+  });
+
+  it('move to a free trip', async () => {
+    const a = await add('Uno Uno', '+393330000001');
+    if (a.status !== 'created') throw new Error();
+    await adminPost(`/admin/bookings/${a.booking.id}/move`, { dir: 'ret', trip: '3' });
+    expect((await getBookingByToken(env.DB, a.booking.token))!.retTrip).toBe(3);
+  });
+
+  it('move to full trip shows message', async () => {
+    for (let i = 0; i < 7; i++) await add(`P ${i}x`, `+3933300000${i}0`);
+    const last = (await listBookings(env.DB)).find((b) => b.outTrip === 2)!;
+    const r = await adminPost(`/admin/bookings/${last.id}/move`, { dir: 'out', trip: '1' });
+    expect(await follow(r)).toContain('Il giro 1 di andata è pieno.');
+  });
+
+  it('delete', async () => {
+    const a = await add('Uno Uno', '+393330000001');
+    if (a.status !== 'created') throw new Error();
+    await adminPost(`/admin/bookings/${a.booking.id}/delete`, {});
+    expect(await listBookings(env.DB)).toHaveLength(0);
+  });
+
+  it('add manual without phone, even when closed', async () => {
+    await adminPost('/admin/settings', { outTrips: '4', retTrips: '4' }); // bookingsOpen unchecked → closed
+    expect((await getSettings(env.DB)).bookingsOpen).toBe(false);
+    const r = await adminPost('/admin/bookings', { name: 'Nonna Pina', phone: '' });
+    expect(await follow(r)).toContain('Prenotazione aggiunta.');
+    expect((await listBookings(env.DB))[0]).toMatchObject({ name: 'Nonna Pina', phone: null, outTrip: 1 });
+  });
+
+  it('add manual rejects an invalid phone', async () => {
+    const r = await adminPost('/admin/bookings', { name: 'Nonna Pina', phone: 'abc' });
+    expect(await follow(r)).toContain('Scrivi un numero di telefono valido');
+    expect(await listBookings(env.DB)).toHaveLength(0);
+  });
+
+  it('settings saved', async () => {
+    await adminPost('/admin/settings', { outTrips: '5', retTrips: '3', bookingsOpen: 'on' });
+    expect(await getSettings(env.DB)).toEqual({ outTrips: 5, retTrips: 3, bookingsOpen: true });
+  });
+
+  it('settings out of range rejected', async () => {
+    const r = await adminPost('/admin/settings', { outTrips: '0', retTrips: '99', bookingsOpen: 'on' });
+    expect(await follow(r)).toContain('Il numero di giri va da 1 a 20.');
+    expect((await getSettings(env.DB)).outTrips).toBe(4);
+  });
+
+  it('settings below occupied trip shows message', async () => {
+    const a = await add('Uno Uno', '+393330000001');
+    if (a.status !== 'created') throw new Error();
+    await moveBooking(env.DB, a.booking.id, 'ret', 3);
+    const r = await adminPost('/admin/settings', { outTrips: '4', retTrips: '2', bookingsOpen: 'on' });
+    expect(await follow(r)).toContain('Ci sono persone nel giro 3 di ritorno: non puoi scendere sotto 3 giri.');
+  });
+});

@@ -7,7 +7,8 @@
     "build:client": "esbuild client/booking.ts client/scene.ts --bundle --minify --format=esm --outdir=public/js",
     "build": "npm run build:client",
     "test": "vitest run",
-    "deploy": "wrangler d1 migrations apply navetta-db --remote && wrangler deploy"
+    "deploy": "wrangler d1 migrations apply navetta-db --remote && wrangler deploy",
+    "typecheck": "tsc -p . && tsc -p client"
   },
   "dependencies": {
     "hono": "^5.0.3",
