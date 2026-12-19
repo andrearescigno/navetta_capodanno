@@ -1,19 +1,21 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "navetta-capodanno",
-  "main": "src/index.tsx",
-  "compatibility_date": "2026-12-17",
-  "assets": { "directory": "./public", "binding": "ASSETS" },
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "navetta-db",
-      // Sostituisci con l'ID restituito da `npx wrangler d1 create navetta-db`
-      "database_id": "00000000-0000-0000-0000-000000000000",
-      "migrations_dir": "migrations"
-    }
-  ],
-  // PAYPAL_ME_USER, ADMIN_PASSWORD e SESSION_SECRET si impostano nel pannello Cloudflare
-  // (e in .dev.vars in locale): non metterli qui, il deploy li sovrascriverebbe.
-  "keep_vars": true
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "navetta-capodanno",
+	"main": "src/index.tsx",
+	"compatibility_date": "2026-12-17",
+	"assets": {
+		"directory": "./public",
+		"binding": "ASSETS"
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "navetta-db",
+			"database_id": "2a54a156-b55a-46ba-8e79-7264b5e90bbe",
+			"migrations_dir": "migrations"
+		}
+	],
+	// PAYPAL_ME_USER, ADMIN_PASSWORD e SESSION_SECRET si impostano nel pannello Cloudflare
+	// (e in .dev.vars in locale): non metterli qui, il deploy li sovrascriverebbe.
+	"keep_vars": true
 }

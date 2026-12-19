@@ -3,7 +3,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { Bindings } from '../env';
 import { createBooking, deleteBooking, getBoard, listBookings, moveBooking, setPaid, type Direction } from '../db/bookings';
 import { updateSettings } from '../db/settings';
-import { MAX_TRIPS } from '../config';
+import { DIR_WORD, isKind, MAX_TRIPS } from '../config';
 import { cleanName, normalizePhone } from '../lib/normalize';
 import { createSession, passwordMatches, verifySession } from '../lib/session';
 import { MESSAGES } from './public';
@@ -11,7 +11,6 @@ import { AdminPage } from '../views/AdminPage';
 import { LoginPage } from '../views/LoginPage';
 
 const COOKIE = 'admin_session';
-const DIR_WORD: Record<Direction, string> = { out: 'andata', ret: 'ritorno' };
 
 /** Message codes carried in the redirect query; text is built here, never taken from the URL. */
 function messageFor(q: URLSearchParams): { text: string; ok: boolean } | undefined {
@@ -23,6 +22,7 @@ function messageFor(q: URLSearchParams): { text: string; ok: boolean } | undefin
     case 'sold_out': return { text: MESSAGES.sold_out, ok: false };
     case 'name': return { text: MESSAGES.name, ok: false };
     case 'phone': return { text: MESSAGES.phone, ok: false };
+    case 'kind': return { text: MESSAGES.kind, ok: false };
     case 'moved': return { text: 'Spostamento fatto.', ok: true };
     case 'full': return { text: `Il giro ${n} di ${DIR_WORD[d]} è pieno.`, ok: false };
     case 'invalid': return { text: 'Giro non valido.', ok: false };
@@ -86,7 +86,8 @@ admin.post('/admin/bookings', async (c) => {
   const rawPhone = typeof body.phone === 'string' ? body.phone.trim() : '';
   const phone = rawPhone === '' ? null : normalizePhone(rawPhone);
   if (rawPhone !== '' && !phone) return c.redirect(back({ m: 'phone' }), 303);
-  const r = await createBooking(c.env.DB, { name, phone, ignoreClosed: true });
+  if (!isKind(body.kind)) return c.redirect(back({ m: 'kind' }), 303);
+  const r = await createBooking(c.env.DB, { name, phone, kind: body.kind, ignoreClosed: true });
   const m = r.status === 'created' ? 'added' : r.status === 'existing' ? 'exists' : 'sold_out';
   return c.redirect(back({ m }), 303);
 });

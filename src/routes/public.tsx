@@ -1,21 +1,26 @@
 import { Hono, type Context } from 'hono';
 import type { Bindings } from '../env';
-import { createBooking, getBookingByToken, type Booking } from '../db/bookings';
-import { getBoard } from '../db/bookings';
+import { createBooking, getBoard, getBookingByToken, listTrip, type Booking, type Direction } from '../db/bookings';
+import { getSettings } from '../db/settings';
 import { cleanName, normalizePhone } from '../lib/normalize';
-import { paypalUrl } from '../config';
+import { DIR_WORD, isKind, kindOf, paypalBase, PRICES, type Kind } from '../config';
 import { PublicPage } from '../views/PublicPage';
+import { TripPage } from '../views/TripPage';
 
-export type BookingView = { token: string; name: string; outTrip: number; retTrip: number; paid: boolean };
+export type BookingView = {
+  token: string; name: string; kind: Kind; price: number;
+  outTrip: number | null; retTrip: number | null; paid: boolean;
+};
 
 export const toView = (b: Booking): BookingView => ({
-  token: b.token, name: b.name, outTrip: b.outTrip, retTrip: b.retTrip, paid: b.paid,
+  token: b.token, name: b.name, kind: kindOf(b), price: PRICES[kindOf(b)], outTrip: b.outTrip, retTrip: b.retTrip, paid: b.paid,
 });
 
 export const MESSAGES = {
   name: 'Scrivi nome e cognome (da 2 a 60 caratteri).',
   phone: 'Scrivi un numero di telefono valido, ad esempio 338 123 4567.',
-  sold_out: 'Posti esauriti.',
+  kind: 'Scegli andata, ritorno o entrambi.',
+  sold_out: 'Posti esauriti per questo biglietto.',
   closed: 'Prenotazioni chiuse.',
 } as const;
 
@@ -33,34 +38,44 @@ publicApi.post('/api/bookings', async (c) => {
 
   const name = typeof body.name === 'string' ? cleanName(body.name) : null;
   const phone = typeof body.phone === 'string' ? normalizePhone(body.phone) : null;
-  const errors: { name?: string; phone?: string } = {};
+  const kind = isKind(body.kind) ? body.kind : null;
+  const errors: { name?: string; phone?: string; kind?: string } = {};
   if (!name) errors.name = MESSAGES.name;
   if (!phone) errors.phone = MESSAGES.phone;
-  if (!name || !phone) return c.json({ errors }, 400);
+  if (!kind) errors.kind = MESSAGES.kind;
+  if (!name || !phone || !kind) return c.json({ errors }, 400);
 
-  const r = await createBooking(c.env.DB, { name, phone });
+  const r = await createBooking(c.env.DB, { name, phone, kind });
   if (!('booking' in r)) {
     return c.json({ error: r.status, message: MESSAGES[r.status] }, 409);
   }
   return c.json({ created: r.status === 'created', booking: toView(r.booking) }, r.status === 'created' ? 201 : 200);
 });
 
-publicApi.get('/api/bookings/:token', async (c) => {
-  const b = await getBookingByToken(c.env.DB, c.req.param('token'));
-  if (!b) return c.json({ error: 'not_found' }, 404);
-  return c.json(toView(b));
+publicApi.get('/', async (c) => {
+  const board = await getBoard(c.env.DB);
+  return c.html('<!DOCTYPE html>' + (<PublicPage board={board} />).toString());
 });
 
-const TOKEN_RE = /^[A-Za-z0-9_-]{1,64}$/;
-
-async function renderPage(c: Context<{ Bindings: Bindings }>, token?: string) {
-  const board = await getBoard(c.env.DB);
-  const page = <PublicPage board={board} paypal={paypalUrl(c.env.PAYPAL_ME_USER)} token={token} />;
+async function renderTrip(c: Context<{ Bindings: Bindings }>, dir: Direction, n: number, own?: Booking) {
+  const people = await listTrip(c.env.DB, dir, n);
+  const page = <TripPage dir={dir} n={n} people={people} paypal={paypalBase(c.env.PAYPAL_ME_USER)} own={own} />;
   return c.html('<!DOCTYPE html>' + page.toString());
 }
 
-publicApi.get('/', (c) => renderPage(c));
-publicApi.get('/p/:token', (c) => {
-  const t = c.req.param('token');
-  return renderPage(c, TOKEN_RE.test(t) ? t : undefined);
+publicApi.get('/giro/:direction/:n', async (c) => {
+  const { direction, n: raw } = c.req.param();
+  const dir: Direction | null = direction === DIR_WORD.out ? 'out' : direction === DIR_WORD.ret ? 'ret' : null;
+  const n = /^\d{1,2}$/.test(raw) ? Number(raw) : 0;
+  if (!dir || n < 1) return c.redirect('/');
+  const s = await getSettings(c.env.DB);
+  if (n > (dir === 'out' ? s.outTrips : s.retTrips)) return c.redirect('/');
+  return renderTrip(c, dir, n);
+});
+
+/** Personal link: opens the trip the booking is in now, with the own seat marked. */
+publicApi.get('/p/:token', async (c) => {
+  const b = await getBookingByToken(c.env.DB, c.req.param('token'));
+  if (!b) return c.redirect('/');
+  return b.outTrip !== null ? renderTrip(c, 'out', b.outTrip, b) : renderTrip(c, 'ret', b.retTrip!, b);
 });

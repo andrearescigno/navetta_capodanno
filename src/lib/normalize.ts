@@ -16,6 +16,6 @@ export function nameKey(name: string): string {
 export function normalizePhone(raw: string): string | null {
   let p = raw.replace(/[\s\-.()]/g, '');
   if (p.startsWith('00')) p = '+' + p.slice(2);
-  if (!p.startsWith('+')) p = '+39' + p;
+  if (!p.startsWith('+')) p = (/^39\d{10}$/.test(p) ? '+' : '+39') + p; // 12 digits: 39 is already the prefix
   return /^\+\d{8,15}$/.test(p) ? p : null;
 }

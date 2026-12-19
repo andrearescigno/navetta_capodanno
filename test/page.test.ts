@@ -1,10 +1,11 @@
 import { SELF, env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { createBooking } from '../src/db/bookings';
+import type { Kind } from '../src/config';
 import { updateSettings } from '../src/db/settings';
 
-async function book(n: number, name = (i: number) => `Persona ${i}`) {
-  for (let i = 0; i < n; i++) await createBooking(env.DB, { name: name(i), phone: `+3933300000${String(i).padStart(2, '0')}` });
+async function book(n: number, name = (i: number) => `Persona ${i}`, kind: Kind = 'both') {
+  for (let i = 0; i < n; i++) await createBooking(env.DB, { name: name(i), phone: `+3933300000${String(i).padStart(2, '0')}`, kind });
 }
 const page = async (path = '/') => (await SELF.fetch(`https://x${path}`)).text();
 
@@ -20,7 +21,10 @@ describe('GET /', () => {
     expect(html).toContain('Si apre quando il giro 2 è pieno');
     expect(html).toContain('Prendi il tuo posto');
     expect(html).toContain('data-state="open"');
-    expect(html).toContain('data-paypal="https://paypal.me/amico/20EUR"');
+    expect(html).toContain('href="/giro/andata/1"');
+    expect(html).toContain('href="/giro/andata/2"');
+    expect(html).toContain('href="/giro/ritorno/1"');
+    expect(html).not.toContain('href="/giro/andata/3"'); // not open yet
   });
 
   it('uses singular for one free seat', async () => {
@@ -50,6 +54,39 @@ describe('GET /', () => {
   });
 });
 
+describe('price list and ticket choice', () => {
+  const radio = (html: string, value: string) => html.match(new RegExp(`<input[^>]*value="${value}"[^>]*>`))![0];
+
+  it('shows the price list menu with the three prices', async () => {
+    const menu = (await page()).match(/<details[\s\S]*?<\/details>/)![0].replace(/\u00a0|&nbsp;/g, ' ');
+    expect(menu).toContain('Listino prezzi');
+    for (const t of ['Solo andata', '10 €', 'Solo ritorno', '15 €', 'Andata e ritorno', '20 €']) expect(menu).toContain(t);
+  });
+
+  it('offers the three tickets, with the round trip preselected', async () => {
+    const html = await page();
+    expect(radio(html, 'both')).toContain('checked');
+    for (const k of ['out', 'ret', 'both']) expect(radio(html, k)).not.toContain('disabled');
+  });
+
+  it('keeps booking open for the direction that still has seats', async () => {
+    await updateSettings(env.DB, { outTrips: 1, retTrips: 1, bookingsOpen: true });
+    await book(6, undefined, 'out');
+    const html = await page();
+    expect(html).toContain('data-state="open"');
+    expect(radio(html, 'out')).toContain('disabled');
+    expect(radio(html, 'both')).toContain('disabled');
+    expect(radio(html, 'ret')).not.toContain('disabled');
+    expect(radio(html, 'ret')).toContain('checked');
+  });
+
+  it('has no tagline under the title and ends with the footer', async () => {
+    const html = await page();
+    expect(html).not.toContain('Ti porto alla festa');
+    expect(html.match(/<footer[\s\S]*<\/footer>/)![0]).toContain('RESCIO NAVETTA');
+  });
+});
+
 describe('3D intro wiring', () => {
   it('loads the scene separately and decides the fallback before paint', async () => {
     const html = await page();
@@ -58,12 +95,5 @@ describe('3D intro wiring', () => {
     expect(html.indexOf("classList.add('no-3d')")).toBeGreaterThan(-1);
     expect(html.indexOf("classList.add('no-3d')")).toBeLessThan(html.indexOf('<body'));
     expect(html).toContain('/img/hero-fallback.webp');
-  });
-});
-
-describe('GET /p/:token', () => {
-  it('sets data-token', async () => {
-    const html = await page('/p/abc_DEF-123');
-    expect(html).toContain('data-token="abc_DEF-123"');
   });
 });

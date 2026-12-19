@@ -110,6 +110,22 @@ describe('panel', () => {
     expect(html).toMatch(/Da pagare<\/dt>\s*<dd>2</);
     expect(html).toContain('20 € su 60 €');
   });
+
+  it('sums each ticket at its own price and lists one-way people once', async () => {
+    const a = await createBooking(env.DB, { name: 'Solo Andata', phone: '+393330000001', kind: 'out' });
+    await createBooking(env.DB, { name: 'Solo Ritorno', phone: '+393330000002', kind: 'ret' });
+    await add('Tutti Due', '+393330000003');
+    if (a.status !== 'created') throw new Error();
+    await adminPost(`/admin/bookings/${a.booking.id}/paid`, { paid: '1' });
+    const html = await panel();
+    expect(html).toContain('10 € su 45 €');
+    expect(html.match(/<strong>Solo Andata</g)).toHaveLength(1);
+    expect(html.match(/<strong>Solo Ritorno</g)).toHaveLength(1);
+    expect(html.match(/<strong>Tutti Due</g)).toHaveLength(2);
+    expect(html).toContain('solo andata, 10 €');
+    expect(html).toContain('solo ritorno, 15 €');
+    expect(html).not.toContain('giro null');
+  });
 });
 
 describe('actions', () => {
@@ -147,13 +163,21 @@ describe('actions', () => {
   it('add manual without phone, even when closed', async () => {
     await adminPost('/admin/settings', { outTrips: '4', retTrips: '4' }); // bookingsOpen unchecked → closed
     expect((await getSettings(env.DB)).bookingsOpen).toBe(false);
-    const r = await adminPost('/admin/bookings', { name: 'Nonna Pina', phone: '' });
+    const r = await adminPost('/admin/bookings', { name: 'Nonna Pina', phone: '', kind: 'both' });
     expect(await follow(r)).toContain('Prenotazione aggiunta.');
     expect((await listBookings(env.DB))[0]).toMatchObject({ name: 'Nonna Pina', phone: null, outTrip: 1 });
   });
 
+  it('add manual one way, and refuse an unknown ticket', async () => {
+    await adminPost('/admin/bookings', { name: 'Nonna Pina', phone: '', kind: 'ret' });
+    expect((await listBookings(env.DB))[0]).toMatchObject({ outTrip: null, retTrip: 1 });
+    const r = await adminPost('/admin/bookings', { name: 'Zio Ugo', phone: '', kind: 'boh' });
+    expect(await follow(r)).toContain('Scegli andata, ritorno o entrambi.');
+    expect(await listBookings(env.DB)).toHaveLength(1);
+  });
+
   it('add manual rejects an invalid phone', async () => {
-    const r = await adminPost('/admin/bookings', { name: 'Nonna Pina', phone: 'abc' });
+    const r = await adminPost('/admin/bookings', { name: 'Nonna Pina', phone: 'abc', kind: 'both' });
     expect(await follow(r)).toContain('Scrivi un numero di telefono valido');
     expect(await listBookings(env.DB)).toHaveLength(0);
   });

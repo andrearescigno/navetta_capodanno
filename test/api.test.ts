@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { listBookings } from '../src/db/bookings';
 import { updateSettings } from '../src/db/settings';
 
-const post = (body: unknown) =>
+const post = (body: Record<string, unknown>) =>
   SELF.fetch('https://x/api/bookings', {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'both', ...body }),
   });
 
 describe('POST /api/bookings', () => {
@@ -14,8 +14,24 @@ describe('POST /api/bookings', () => {
     expect(r.status).toBe(201);
     const j = await r.json<any>();
     expect(j.created).toBe(true);
-    expect(Object.keys(j.booking).sort()).toEqual(['name', 'outTrip', 'paid', 'retTrip', 'token']);
-    expect(j.booking).toMatchObject({ name: 'Marco Rossi', outTrip: 1, retTrip: 1, paid: false });
+    expect(Object.keys(j.booking).sort()).toEqual(['kind', 'name', 'outTrip', 'paid', 'price', 'retTrip', 'token']);
+    expect(j.booking).toMatchObject({ name: 'Marco Rossi', outTrip: 1, retTrip: 1, paid: false, kind: 'both', price: 20 });
+  });
+
+  it('books one way at its own price', async () => {
+    const a = await (await post({ name: 'Solo Andata', phone: '3381234567', kind: 'out' })).json<any>();
+    const b = await (await post({ name: 'Solo Ritorno', phone: '3381234567', kind: 'ret' })).json<any>();
+    expect(a.booking).toMatchObject({ kind: 'out', price: 10, outTrip: 1, retTrip: null });
+    expect(b.booking).toMatchObject({ kind: 'ret', price: 15, outTrip: null, retTrip: 1 });
+  });
+
+  it('asks for the ticket kind when missing or unknown', async () => {
+    for (const kind of [undefined, 'toString', 3]) {
+      const r = await post({ name: 'Marco Rossi', phone: '3381234567', kind });
+      expect(r.status).toBe(400);
+      expect(await r.json()).toEqual({ errors: { kind: 'Scegli andata, ritorno o entrambi.' } });
+    }
+    expect(await listBookings(env.DB)).toHaveLength(0);
   });
 
   it('validation errors in Italian', async () => {
@@ -55,7 +71,7 @@ describe('POST /api/bookings', () => {
     for (let i = 0; i < 6; i++) await post({ name: `P ${i}x`, phone: `33300000${i}0` });
     const r = await post({ name: 'Ultimo Arrivato', phone: '3381234567' });
     expect(r.status).toBe(409);
-    expect(await r.json()).toEqual({ error: 'sold_out', message: 'Posti esauriti.' });
+    expect(await r.json()).toEqual({ error: 'sold_out', message: 'Posti esauriti per questo biglietto.' });
   });
 
   it('honeypot does not store', async () => {
@@ -65,21 +81,7 @@ describe('POST /api/bookings', () => {
   });
 
   it('stores HTML-looking names verbatim', async () => {
-    const a = await (await post({ name: '<b>Ugo</b>', phone: '3381234567' })).json<any>();
-    const r = await SELF.fetch(`https://x/api/bookings/${a.booking.token}`);
-    expect((await r.json<any>()).name).toBe('<b>Ugo</b>');
-  });
-});
-
-describe('GET /api/bookings/:token', () => {
-  it('returns the booking view', async () => {
-    const a = await (await post({ name: 'Marco Rossi', phone: '3381234567' })).json<any>();
-    const r = await SELF.fetch(`https://x/api/bookings/${a.booking.token}`);
-    expect(r.status).toBe(200);
-    expect(await r.json()).toEqual(a.booking);
-  });
-
-  it('unknown token is 404', async () => {
-    expect((await SELF.fetch('https://x/api/bookings/sconosciuto')).status).toBe(404);
+    await post({ name: '<b>Ugo</b>', phone: '3381234567' });
+    expect((await listBookings(env.DB))[0].name).toBe('<b>Ugo</b>');
   });
 });

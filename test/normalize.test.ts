@@ -9,6 +9,10 @@ describe('normalizePhone', () => {
     expect(normalizePhone('+39 338-123-4567')).toBe('+393381234567');
     expect(normalizePhone('0039 (338) 123.4567')).toBe('+393381234567');
   });
+  it('does not repeat the 39 prefix written without +', () => {
+    expect(normalizePhone('39 338 123 4567')).toBe('+393381234567');
+    expect(normalizePhone('393 123 4567')).toBe('+393931234567'); // 393 is also a mobile prefix
+  });
   it('keeps foreign numbers', () => {
     expect(normalizePhone('+41 79 123 45 67')).toBe('+41791234567');
   });

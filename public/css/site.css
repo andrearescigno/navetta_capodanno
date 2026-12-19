@@ -41,11 +41,22 @@ p, h1, h2, h3 { margin: 0; }
 .hero-fallback { display: none; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .title { position: absolute; left: clamp(20px, 6vw, 80px); right: 20px; top: clamp(28px, 9vh, 110px); will-change: transform, opacity; }
 .title h1 { font-stretch: 125%; font-weight: 900; font-size: clamp(44px, 8.4vw, 124px); line-height: .94; letter-spacing: -.015em; }
-.title p { margin-top: 18px; font-size: clamp(15px, 1.6vw, 19px); line-height: 1.45; color: var(--soft); max-width: 30ch; }
 .hint { position: absolute; left: 0; right: 0; bottom: 28px; text-align: center; font-size: 14px; color: var(--soft); }
 .hint i { display: block; width: 1.5px; height: 28px; margin: 10px auto 0; background: linear-gradient(var(--chalk), transparent); animation: drip 1.8s ease-in-out infinite; }
 @keyframes drip { 0% { transform: scaleY(0); transform-origin: top } 50% { transform: scaleY(1); transform-origin: top } 51% { transform-origin: bottom } 100% { transform: scaleY(0); transform-origin: bottom } }
 .fade { position: absolute; inset: 0; background: var(--asphalt); opacity: 0; pointer-events: none; }
+
+/* listino prezzi: pulsante trasparente, menù a tendina su carta biglietto */
+.prices { position: absolute; z-index: 2; top: 16px; right: clamp(16px, 3vw, 40px); }
+.prices summary { display: flex; align-items: center; gap: 9px; list-style: none; cursor: pointer; padding: 10px 14px; border: 1.5px solid rgba(238, 241, 234, .55); border-radius: 6px; background: rgba(22, 28, 42, .25); color: var(--chalk); font-size: 15px; font-weight: 600; }
+.prices summary::-webkit-details-marker { display: none; }
+.prices summary::after { content: ""; width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+.prices[open] summary::after { transform: translateY(2px) rotate(225deg); }
+.prices summary:hover, .prices[open] summary { background: rgba(238, 241, 234, .16); border-color: var(--chalk); }
+.prices dl { position: absolute; right: 0; top: calc(100% + 8px); width: 250px; margin: 0; padding: 6px 18px; background: var(--ticket); color: var(--ink); border-radius: 6px; }
+.prices dl div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 11px 0; font-size: 15px; font-weight: 600; }
+.prices dl div + div { border-top: 2px dashed rgba(35, 48, 90, .35); }
+.prices dd { margin: 0; font-size: 19px; font-weight: 850; white-space: nowrap; }
 
 /* senza 3D: immagine statica, intro alta uno schermo */
 .no-3d #intro { height: auto; }
@@ -73,6 +84,10 @@ main h2 { margin: 0 0 12px; font-stretch: 125%; font-weight: 850; font-size: cla
 .h { width: 21px; height: 21px; border-radius: 50%; border: 1.5px solid rgba(35, 48, 90, .45); flex: none; }
 .h.x { background: var(--asphalt); border-color: var(--asphalt); }
 .meta { font-size: 13px; margin-top: 10px; font-weight: 600; }
+a.tk { text-decoration: none; }
+a.tk .meta { display: flex; justify-content: space-between; gap: 12px; }
+.see { text-decoration: underline; text-underline-offset: 3px; }
+a.tk:hover { background: #EEF3E1; }
 .stamp { position: absolute; right: 16px; top: 20px; transform: rotate(-9deg); border: 3px solid var(--stamp); color: var(--stamp); font-weight: 900; font-stretch: 110%; font-size: 17px; padding: 3px 9px; border-radius: 4px; background: rgba(227, 234, 210, .85); }
 .tk.lock { background: transparent; color: #9EA398; border: 1.5px dashed #6B7068; }
 .tk.lock .body { border-left-color: #6B7068; }
@@ -84,28 +99,56 @@ main h2 { margin: 0 0 12px; font-stretch: 125%; font-weight: 850; font-size: cla
 .tk.lock::before, .tk.lock::after { display: none; }
 @media (max-width: 380px) { .holes { gap: 6px; } .h { width: 18px; height: 18px; } }
 
-/* ── biglietti personali ── */
-.mine { margin-top: 40px; display: grid; gap: 22px; max-width: 460px; }
-.mine:empty { display: none; }
-.tk.own .who { font-size: 18px; font-weight: 800; padding-right: 92px; overflow-wrap: anywhere; }
-.tk.own .meta { margin-top: 6px; }
-.tk.own .due { margin-top: 10px; font-size: 13px; font-weight: 700; color: var(--stamp); }
-.mine-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+/* ── pagina del giro ── */
+.trip-page { max-width: 640px; padding-top: 28px; min-height: 100vh; min-height: 100svh; }
+.back { display: inline-block; padding: 10px 0; color: var(--chalk); font-size: 15px; font-weight: 600; text-underline-offset: 4px; }
+.trip-page h1 { margin: 22px 0 18px; font-stretch: 125%; font-weight: 900; font-size: clamp(32px, 8vw, 52px); line-height: 1; letter-spacing: -.01em; }
+.trip-page .h { border-color: var(--soft); }
+.trip-page .h.x { background: var(--ticket); border-color: var(--ticket); }
+.trip-page .lead { margin-top: 12px; }
+.own-note { margin-top: 24px; font-size: 18px; font-weight: 800; }
+.people { list-style: none; margin: 24px 0 0; padding: 4px 18px; background: var(--ticket); color: var(--ink); border-radius: 6px; }
+.people li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 0; }
+.people li + li { border-top: 2px dashed rgba(35, 48, 90, .35); }
+.people .who { min-width: 0; }
+.people strong { display: block; font-size: 18px; font-weight: 800; overflow-wrap: anywhere; }
+.people .who span { font-size: 13px; font-weight: 600; }
+.people .own strong::after { content: "tu"; display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 4px; background: var(--stamp); color: #fff; font-size: 13px; font-weight: 700; vertical-align: 2px; }
+.people .stamp { position: static; flex: none; }
+.people .due { flex: none; font-size: 14px; font-weight: 700; color: var(--stamp); }
+.pay { flex: none; padding: 12px 16px; border-radius: 6px; background: var(--ink); color: var(--ticket); font-size: 15px; font-weight: 800; text-decoration: none; white-space: nowrap; }
+.pay:hover { background: #31427A; }
 
 /* ── azioni e modulo ── */
 .act { margin-top: 32px; max-width: 460px; }
 .cta { display: inline-block; background: var(--ticket); color: var(--ink); font: inherit; font-weight: 800; font-size: 17px; padding: 16px 28px; border-radius: 6px; border: 0; cursor: pointer; text-decoration: none; }
-.cta.small { font-size: 15px; padding: 12px 18px; }
 .cta:disabled { opacity: .6; cursor: progress; }
-.ghost { background: none; color: var(--chalk); font: inherit; font-weight: 600; font-size: 14px; border: 1.5px solid #6B7068; border-radius: 6px; padding: 10px 14px; cursor: pointer; }
 .form { display: grid; gap: 6px; }
 .form label { display: grid; gap: 8px; font-size: 15px; font-weight: 600; margin-top: 10px; }
 .form input { font: inherit; font-size: 17px; padding: 14px; border: 0; border-radius: 6px; background: var(--ticket); color: var(--ink); width: 100%; }
+.kinds { margin: 0; padding: 0; border: 0; display: grid; gap: 8px; min-width: 0; }
+.kinds legend { padding: 0; margin-bottom: 8px; font-size: 15px; font-weight: 600; }
+.form .kind { display: flex; align-items: center; gap: 12px; margin: 0; padding: 13px 14px; border: 1.5px solid #6B7068; border-radius: 6px; font-size: 16px; cursor: pointer; }
+.form .kind input { width: 20px; height: 20px; margin: 0; padding: 0; flex: none; accent-color: var(--ink); }
+.form .kind b { margin-left: auto; font-weight: 850; white-space: nowrap; }
+.form .kind:has(input:checked) { background: var(--ticket); border-color: var(--ticket); color: var(--ink); }
+.form .kind:has(input:focus-visible) { outline: 3px solid var(--stamp); outline-offset: 3px; }
+.kind-full { display: none; font-size: 13px; }
+.form .kind:has(input:disabled) { border-style: dashed; color: #9EA398; cursor: not-allowed; }
+.form .kind:has(input:disabled) .kind-full { display: inline; }
 .form .cta { margin-top: 16px; justify-self: start; }
 .err { color: var(--error); font-size: 14px; min-height: 0; }
 .err:empty { display: none; }
 .hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 .note { margin-top: 14px; font-size: 13px; color: var(--muted); }
 .status { margin-top: 32px; font-size: 20px; font-weight: 800; font-stretch: 110%; }
+
+/* ── piè di pagina: la targa della navetta sulla strada ── */
+.foot { position: relative; display: grid; place-items: center; padding: 44px 20px; background: #2B2E33; overflow: hidden; }
+.foot::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 6px; margin-top: -3px; background: linear-gradient(90deg, transparent 25%, var(--chalk) 25% 75%, transparent 75%) center / 88px 100%; opacity: .55; }
+.plate { position: relative; display: flex; align-items: stretch; background: #F6F6F2; color: #111; border: 4px solid #111; border-radius: 7px; font-size: clamp(19px, 5.6vw, 30px); font-weight: 700; line-height: 1.75; letter-spacing: .03em; white-space: nowrap; }
+.plate::before, .plate::after { content: ""; width: 20px; background: #1F3FA6; }
+.plate::before { margin-right: 14px; border-radius: 3px 0 0 3px; }
+.plate::after { margin-left: 14px; border-radius: 0 3px 3px 0; }
 
 @media (prefers-reduced-motion: reduce) { .hint i { animation: none; } }

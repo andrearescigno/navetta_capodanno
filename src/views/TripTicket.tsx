@@ -1,9 +1,19 @@
+import type { Direction } from '../db/bookings';
 import type { TripView } from '../lib/trips';
-import { CAPACITY } from '../config';
+import { CAPACITY, DIR_WORD } from '../config';
 
 export const freeLabel = (free: number) => (free === 1 ? '1 posto libero' : `${free} posti liberi`);
 
-export function TripTicket({ t }: { t: TripView }) {
+export function Holes({ taken }: { taken: number }) {
+  return (
+    <div class="holes" aria-hidden="true">
+      {Array.from({ length: CAPACITY }, (_, i) => <i class={i < taken ? 'h x' : 'h'} />)}
+    </div>
+  );
+}
+
+/** Trips that are already open link to the page with the people on board. */
+export function TripTicket({ t, dir }: { t: TripView; dir: Direction }) {
   if (t.state === 'locked') {
     return (
       <div class="tk lock" aria-label={`Giro ${t.n}, non ancora aperto`}>
@@ -12,18 +22,17 @@ export function TripTicket({ t }: { t: TripView }) {
       </div>
     );
   }
-  const holes = Array.from({ length: CAPACITY }, (_, i) => i < t.taken);
   return (
-    <div class="tk" aria-label={`Giro ${t.n}, ${t.taken} posti presi su ${CAPACITY}`}>
+    <a class="tk" href={`/giro/${DIR_WORD[dir]}/${t.n}`} aria-label={`Giro ${t.n} di ${DIR_WORD[dir]}, ${t.taken} posti presi su ${CAPACITY}. Vedi chi c'è`}>
       <div class="stub"><small>Giro</small><b>{t.n}</b></div>
       <div class="body">
-        <div class="holes" aria-hidden="true">
-          {holes.map((x) => <i class={x ? 'h x' : 'h'} />)}
-        </div>
-        {t.state === 'full'
-          ? <><p class="meta">&nbsp;</p><span class="stamp">Completo</span></>
-          : <p class="meta">{freeLabel(t.free)}</p>}
+        <Holes taken={t.taken} />
+        <p class="meta">
+          {t.state !== 'full' && <span>{freeLabel(t.free)}</span>}
+          <span class="see">Vedi chi c'è</span>
+        </p>
+        {t.state === 'full' && <span class="stamp">Completo</span>}
       </div>
-    </div>
+    </a>
   );
 }

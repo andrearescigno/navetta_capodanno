@@ -82,6 +82,42 @@ describe('createBooking', () => {
   });
 });
 
+describe('one-way bookings', () => {
+  it('take a seat only in their direction', async () => {
+    const out = created(await createBooking(db(), { ...person(), kind: 'out' }));
+    const ret = created(await createBooking(db(), { ...person(), kind: 'ret' }));
+    expect(out).toMatchObject({ outTrip: 1, retTrip: null });
+    expect(ret).toMatchObject({ outTrip: null, retTrip: 1 });
+    const board = await getBoard(db());
+    expect(board.out).toEqual([1, 0, 0, 0]);
+    expect(board.ret).toEqual([1, 0, 0, 0]);
+  });
+
+  it('are still accepted when only the other direction is full', async () => {
+    await updateSettings(db(), { outTrips: 1, retTrips: 1, bookingsOpen: true });
+    for (let i = 0; i < 6; i++) await createBooking(db(), { ...person(), kind: 'out' });
+    expect((await createBooking(db(), { ...person(), kind: 'out' })).status).toBe('sold_out');
+    expect((await createBooking(db(), { ...person(), kind: 'both' })).status).toBe('sold_out');
+    expect(created(await createBooking(db(), { ...person(), kind: 'ret' }))).toMatchObject({ outTrip: null, retTrip: 1 });
+  });
+
+  it('never exceed capacity when mixed and concurrent', async () => {
+    await updateSettings(db(), { outTrips: 1, retTrips: 1, bookingsOpen: true });
+    const kinds = ['out', 'ret', 'both'] as const;
+    await Promise.all(Array.from({ length: 30 }, (_, i) => createBooking(db(), { ...person(), kind: kinds[i % 3] })));
+    const board = await getBoard(db());
+    expect(board.out).toEqual([6]);
+    expect(board.ret).toEqual([6]);
+  });
+
+  it('cannot be moved in the direction they do not have', async () => {
+    const b = created(await createBooking(db(), { ...person(), kind: 'out' }));
+    expect(await moveBooking(db(), b.id, 'ret', 2)).toBe('invalid');
+    expect(await moveBooking(db(), b.id, 'out', 2)).toBe('ok');
+    expect(await getBookingByToken(db(), b.token)).toMatchObject({ outTrip: 2, retTrip: null });
+  });
+});
+
 describe('moveBooking', () => {
   it('moves into a trip with a free seat', async () => {
     const [r] = await book(1);

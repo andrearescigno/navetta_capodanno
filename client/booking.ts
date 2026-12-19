@@ -1,86 +1,7 @@
-import { addToken, openStorage, readTokens, removeToken } from './tokens';
+import { KIND_LABEL, type Kind } from '../src/config';
 
-type BookingView = { token: string; name: string; outTrip: number; retTrip: number; paid: boolean };
-
-const main = document.getElementById('booking') as HTMLElement | null;
-const mine = document.getElementById('mine') as HTMLElement | null;
 const bookBtn = document.getElementById('book-btn') as HTMLButtonElement | null;
 const form = document.getElementById('book-form') as HTMLFormElement | null;
-const store = openStorage(() => window.localStorage);
-
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
-
-function ticket(b: BookingView): HTMLElement {
-  const wrap = el('article', 'mine-item');
-  wrap.dataset.token = b.token;
-  const tk = el('div', 'tk own');
-  tk.setAttribute('aria-label', `Biglietto di ${b.name}`);
-  const stub = el('div', 'stub');
-  stub.append(el('small', undefined, 'Andata'), el('b', undefined, String(b.outTrip)));
-  const body = el('div', 'body');
-  body.append(el('p', 'who', b.name), el('p', 'meta', `Andata giro ${b.outTrip}, ritorno giro ${b.retTrip}`));
-  if (b.paid) body.append(el('span', 'stamp paid', 'Pagato'));
-  else body.append(el('p', 'due', 'Da pagare'));
-  tk.append(stub, body);
-  wrap.append(tk);
-
-  const actions = el('div', 'mine-actions');
-  if (!b.paid && main?.dataset.paypal) {
-    const pay = el('a', 'cta small', 'Paga 20 € con PayPal');
-    pay.href = main.dataset.paypal;
-    pay.target = '_blank';
-    pay.rel = 'noopener';
-    actions.append(pay);
-  } else if (!b.paid) {
-    actions.append(el('p', 'note', "Per pagare chiedi all'organizzatore."));
-  }
-  const link = `${location.origin}/p/${b.token}`;
-  const copy = el('button', 'ghost', 'Copia link');
-  copy.type = 'button';
-  copy.title = link;
-  copy.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(link);
-      copy.textContent = 'Link copiato';
-    } catch {
-      window.prompt('Copia il tuo link personale:', link);
-    }
-  });
-  actions.append(copy);
-  wrap.append(actions);
-  return wrap;
-}
-
-async function fetchBooking(token: string): Promise<BookingView | null> {
-  const r = await fetch(`/api/bookings/${encodeURIComponent(token)}`);
-  if (r.status === 404) {
-    removeToken(store, token);
-    return null;
-  }
-  if (!r.ok) return null;
-  return r.json();
-}
-
-async function renderMine(): Promise<void> {
-  if (!mine) return;
-  const views = (await Promise.all(readTokens(store).map(fetchBooking))).filter((b): b is BookingView => b !== null);
-  for (const v of views) showTicket(v);
-}
-
-/** Adds or refreshes one personal ticket without touching the others. */
-function showTicket(b: BookingView): void {
-  if (!mine) return;
-  const fresh = ticket(b);
-  const old = [...mine.children].find((e) => (e as HTMLElement).dataset.token === b.token);
-  if (old) old.replaceWith(fresh);
-  else mine.append(fresh);
-  if (bookBtn) bookBtn.textContent = 'Prenota un altro posto';
-}
 
 async function refreshTrips(): Promise<void> {
   const r = await fetch(location.pathname);
@@ -89,6 +10,19 @@ async function refreshTrips(): Promise<void> {
   const fresh = doc.getElementById('trips');
   const current = document.getElementById('trips');
   if (fresh && current) current.replaceWith(fresh);
+
+  // The last seat is gone (or bookings closed) meanwhile: show the same message a reload would.
+  const status = doc.querySelector('.status');
+  if (status) {
+    document.querySelector('.act')?.replaceWith(status);
+    return;
+  }
+  doc.querySelectorAll<HTMLInputElement>('input[name=kind]').forEach((f) => {
+    const radio = form?.querySelector<HTMLInputElement>(`input[name=kind][value=${f.value}]`);
+    if (!radio) return;
+    radio.disabled = f.disabled;
+    radio.defaultChecked = f.defaultChecked; // what form.reset() goes back to
+  });
 }
 
 function showErrors(errors: Record<string, string>): void {
@@ -119,12 +53,12 @@ form?.addEventListener('submit', async (ev) => {
     });
     const j: any = await r.json().catch(() => ({}));
     if (r.ok) {
-      addToken(store, j.booking.token);
-      form.hidden = true;
-      if (bookBtn) bookBtn.hidden = false;
-      showTicket(j.booking);
-      mine?.querySelector(`[data-token="${CSS.escape(j.booking.token)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      refreshTrips().catch(() => {});
+      if (j.booking.kind !== data.kind) {
+        const had = KIND_LABEL[j.booking.kind as Kind].toLowerCase();
+        showErrors({ form: `Con questo nome e numero c'è già una prenotazione: ${had}. Per cambiarla chiedi all'organizzatore.` });
+        return;
+      }
+      location.assign(`/p/${j.booking.token}`); // the trip page, with the link to pay
     } else if (r.status === 400) {
       showErrors(j.errors && Object.keys(j.errors).length ? j.errors : { form: 'Controlla i dati e riprova.' });
     } else if (r.status === 409) {
@@ -140,5 +74,17 @@ form?.addEventListener('submit', async (ev) => {
   }
 });
 
-if (main?.dataset.token) addToken(store, main.dataset.token);
-renderMine();
+const prices = document.getElementById('prices') as HTMLDetailsElement | null;
+document.addEventListener('click', (ev) => {
+  if (prices?.open && !prices.contains(ev.target as Node)) prices.open = false;
+});
+prices?.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Escape' || !prices.open) return;
+  prices.open = false;
+  prices.querySelector('summary')?.focus();
+});
+
+// Coming back from a trip page the browser may restore an old copy with stale seats.
+window.addEventListener('pageshow', (ev) => {
+  if (ev.persisted) location.reload();
+});

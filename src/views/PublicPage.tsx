@@ -1,7 +1,8 @@
 import type { Board } from '../db/bookings';
 import { tripStates } from '../lib/trips';
-import { CAPACITY } from '../config';
+import { CAPACITY, KIND_LABEL, KINDS, PRICES, type Kind } from '../config';
 import { Layout } from './Layout';
+import { PriceList } from './PriceList';
 import { TripTicket } from './TripTicket';
 
 // Runs in <head>: without WebGL or with reduced motion the intro becomes a static image.
@@ -9,13 +10,36 @@ const NO_3D = "(function(){var d=document.documentElement,ok=false;try{var c=doc
 
 export type PageState = 'open' | 'sold_out' | 'closed';
 
-export function pageState(board: Board): PageState {
-  if (!board.settings.bookingsOpen) return 'closed';
-  const hasFree = (a: number[]) => a.some((c) => c < CAPACITY);
-  return hasFree(board.out) && hasFree(board.ret) ? 'open' : 'sold_out';
+/** Ticket kinds that still have a seat in every direction they cover. */
+export function availableKinds(board: Board): Kind[] {
+  const out = board.out.some((c) => c < CAPACITY);
+  const ret = board.ret.some((c) => c < CAPACITY);
+  return KINDS.filter((k) => (k === 'ret' || out) && (k === 'out' || ret));
 }
 
-export function PublicPage(props: { board: Board; paypal: string; token?: string }) {
+export function pageState(board: Board): PageState {
+  if (!board.settings.bookingsOpen) return 'closed';
+  return availableKinds(board).length > 0 ? 'open' : 'sold_out';
+}
+
+function KindChoice({ available }: { available: Kind[] }) {
+  const preselected = available.includes('both') ? 'both' : available[0];
+  return (
+    <fieldset class="kinds">
+      <legend>Biglietto</legend>
+      {KINDS.map((k) => (
+        <label class="kind">
+          <input type="radio" name="kind" value={k} checked={k === preselected} disabled={!available.includes(k)} />
+          <span class="kind-name">{KIND_LABEL[k]}</span>
+          <span class="kind-full">Posti esauriti</span>
+          <b>{PRICES[k]}&nbsp;€</b>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+export function PublicPage(props: { board: Board }) {
   const state = pageState(props.board);
   return (
     <Layout title="Navetta per Capodanno" css="/css/site.css" head={<script dangerouslySetInnerHTML={{ __html: NO_3D }} />}>
@@ -25,34 +49,34 @@ export function PublicPage(props: { board: Board; paypal: string; token?: string
           <img class="hero-fallback" src="/img/hero-fallback.webp" alt="Una monovolume bianca di notte su una strada illuminata dai lampioni" />
           <div class="title" id="title">
             <h1>Navetta per <br />Capodanno</h1>
-            <p>Ti porto alla festa e ti riporto a casa. 20&nbsp;€ per andata e ritorno, 6 posti per giro.</p>
           </div>
           <div class="hint" id="hint">Scorri per prenotare il posto<i></i></div>
           <div class="fade" id="fade"></div>
+          <PriceList />
         </div>
       </section>
 
-      <main id="booking" data-paypal={props.paypal} data-state={state} data-token={props.token}>
+      <main id="booking" data-state={state}>
         <h2>I giri</h2>
-        <p class="lead">Ti prenoti e prendi il primo posto libero all'andata e al ritorno. Quando un giro è pieno si apre il successivo.</p>
+        <p class="lead">Scegli andata, ritorno o entrambi e prendi il primo posto libero. Quando un giro è pieno si apre il successivo. Tocca un giro per vedere chi c'è e pagare.</p>
 
         <div class="cols" id="trips">
           <div>
             <h3 class="grp">Andata</h3>
-            {tripStates(props.board.out).map((t) => <TripTicket t={t} />)}
+            {tripStates(props.board.out).map((t) => <TripTicket t={t} dir="out" />)}
           </div>
           <div>
             <h3 class="grp">Ritorno</h3>
-            {tripStates(props.board.ret).map((t) => <TripTicket t={t} />)}
+            {tripStates(props.board.ret).map((t) => <TripTicket t={t} dir="ret" />)}
           </div>
         </div>
-
-        <section id="mine" class="mine" aria-live="polite"></section>
 
         {state === 'open' ? (
           <div class="act">
             <button class="cta" id="book-btn" type="button">Prendi il tuo posto</button>
             <form id="book-form" class="form" hidden novalidate>
+              <KindChoice available={availableKinds(props.board)} />
+              <p class="err" data-for="kind"></p>
               <label>Nome e cognome<input name="name" autocomplete="name" maxlength={60} required /></label>
               <p class="err" data-for="name"></p>
               <label>Telefono<input name="phone" type="tel" inputmode="tel" autocomplete="tel" required /></label>
@@ -61,12 +85,15 @@ export function PublicPage(props: { board: Board; paypal: string; token?: string
               <button class="cta" type="submit">Prenota il posto</button>
               <p class="err" data-for="form"></p>
             </form>
-            <p class="note">Dopo la prenotazione paghi i 20&nbsp;€ con PayPal.</p>
+            <p class="note">Dopo la prenotazione paghi con PayPal.</p>
           </div>
         ) : (
           <p class="status">{state === 'closed' ? 'Prenotazioni chiuse' : 'Posti esauriti'}</p>
         )}
       </main>
+      <footer class="foot">
+        <p class="plate">RESCIO NAVETTA</p>
+      </footer>
       <script type="module" src="/js/booking.js"></script>
       <script type="module" src="/js/scene.js"></script>
     </Layout>

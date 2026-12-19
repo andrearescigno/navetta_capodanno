@@ -1,5 +1,5 @@
 import type { Booking, Board, Direction } from '../db/bookings';
-import { CAPACITY, MAX_TRIPS, PRICE_EUR } from '../config';
+import { CAPACITY, KIND_LABEL, KINDS, kindOf, MAX_TRIPS, PRICES } from '../config';
 import { Layout } from './Layout';
 
 const DIR_LABEL: Record<Direction, string> = { out: 'Andata', ret: 'Ritorno' };
@@ -9,6 +9,15 @@ const romeTime = (utc: string) =>
 
 function confirmDelete(name: string): string {
   return `return confirm(${JSON.stringify(`Eliminare la prenotazione di ${name}? Il posto torna libero.`)})`;
+}
+
+/** What the person booked besides the trip they are listed under. */
+function ticketText(b: Booking, dir: Direction): string {
+  const kind = kindOf(b);
+  const what = kind === 'both'
+    ? (dir === 'out' ? `ritorno giro ${b.retTrip}` : `andata giro ${b.outTrip}`)
+    : KIND_LABEL[kind].toLowerCase();
+  return `${what}, ${PRICES[kind]} €`;
 }
 
 function MoveForm(props: { b: Booking; dir: Direction; counts: number[] }) {
@@ -39,7 +48,7 @@ function Person(props: { b: Booking; dir: Direction; board: Board }) {
         {b.phone
           ? <span class="contact"><a href={`tel:${b.phone}`}>{b.phone}</a> <a href={wa!} target="_blank" rel="noopener">WhatsApp</a></span>
           : <span class="contact muted">senza telefono</span>}
-        <span class="muted">{`${props.dir === 'out' ? `ritorno giro ${b.retTrip}` : `andata giro ${b.outTrip}`}, prenotato il ${romeTime(b.createdAt)}`}</span>
+        <span class="muted">{`${ticketText(b, props.dir)}, prenotato il ${romeTime(b.createdAt)}`}</span>
       </div>
       <div class="actions">
         <form method="post" action={`/admin/bookings/${b.id}/paid`} class="inline">
@@ -78,7 +87,8 @@ function DirectionSection(props: { dir: Direction; board: Board; bookings: Booki
 
 export function AdminPage(props: { board: Board; bookings: Booking[]; message?: { text: string; ok: boolean } }) {
   const total = props.bookings.length;
-  const paid = props.bookings.filter((b) => b.paid).length;
+  const paid = props.bookings.filter((b) => b.paid);
+  const euros = (list: Booking[]) => list.reduce((sum, b) => sum + PRICES[kindOf(b)], 0);
   const s = props.board.settings;
   return (
     <Layout title="Admin · Navetta" css="/css/admin.css">
@@ -90,9 +100,9 @@ export function AdminPage(props: { board: Board; bookings: Booking[]; message?: 
 
       <dl class="summary">
         <div><dt>Prenotati</dt><dd>{total}</dd></div>
-        <div><dt>Pagati</dt><dd>{paid}</dd></div>
-        <div><dt>Da pagare</dt><dd>{total - paid}</dd></div>
-        <div><dt>Incassati</dt><dd>{`${paid * PRICE_EUR} € su ${total * PRICE_EUR} €`}</dd></div>
+        <div><dt>Pagati</dt><dd>{paid.length}</dd></div>
+        <div><dt>Da pagare</dt><dd>{total - paid.length}</dd></div>
+        <div><dt>Incassati</dt><dd>{`${euros(paid)} € su ${euros(props.bookings)} €`}</dd></div>
       </dl>
 
       <DirectionSection dir="out" board={props.board} bookings={props.bookings} />
@@ -103,6 +113,11 @@ export function AdminPage(props: { board: Board; bookings: Booking[]; message?: 
         <form method="post" action="/admin/bookings" class="stack">
           <label>Nome e cognome<input name="name" required maxlength={60} /></label>
           <label>Telefono (facoltativo)<input name="phone" type="tel" /></label>
+          <label>Biglietto
+            <select name="kind">
+              {KINDS.map((k) => <option value={k} selected={k === 'both'}>{`${KIND_LABEL[k]} (${PRICES[k]} €)`}</option>)}
+            </select>
+          </label>
           <button type="submit">Aggiungi</button>
         </form>
       </section>
