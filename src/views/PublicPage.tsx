@@ -60,17 +60,6 @@ export function PublicPage(props: { board: Board }) {
         <h2>I giri</h2>
         <p class="lead">Scegli andata, ritorno o entrambi e prendi il primo posto libero. Quando un giro è pieno si apre il successivo. Tocca un giro per vedere chi c'è e pagare.</p>
 
-        <div class="cols" id="trips">
-          <div>
-            <h3 class="grp">Andata</h3>
-            {tripStates(props.board.out).map((t) => <TripTicket t={t} dir="out" />)}
-          </div>
-          <div>
-            <h3 class="grp">Ritorno</h3>
-            {tripStates(props.board.ret).map((t) => <TripTicket t={t} dir="ret" />)}
-          </div>
-        </div>
-
         {state === 'open' ? (
           <div class="act">
             <button class="cta" id="book-btn" type="button">Prendi il tuo posto</button>
@@ -90,6 +79,17 @@ export function PublicPage(props: { board: Board }) {
         ) : (
           <p class="status">{state === 'closed' ? 'Prenotazioni chiuse' : 'Posti esauriti'}</p>
         )}
+
+        <div class="cols" id="trips">
+          <div>
+            <h3 class="grp">Andata</h3>
+            {tripStates(props.board.out).map((t) => <TripTicket t={t} dir="out" />)}
+          </div>
+          <div>
+            <h3 class="grp">Ritorno</h3>
+            {tripStates(props.board.ret).map((t) => <TripTicket t={t} dir="ret" />)}
+          </div>
+        </div>
       </main>
       <footer class="foot">
         <p class="plate">RESCIO NAVETTA</p>

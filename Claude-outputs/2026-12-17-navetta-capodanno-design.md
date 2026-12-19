@@ -145,7 +145,7 @@ Un'unica pagina, mobile-first, in due parti.
 - Titolo "I giri"; testo: "Scegli andata, ritorno o entrambi e prendi il primo posto libero. Quando un giro è pieno si apre il successivo."
 - Due colonne **Andata** e **Ritorno** affiancate da ~760px in su, una sotto l'altra sul telefono.
 - **Ogni giro è un biglietto dell'autobus:** carta salvia `#E3EAD2`, inchiostro blu `#23305A`, matrice a sinistra con "Giro" e il numero grande in carattere largo, linea di perforazione tratteggiata con due mezzi cerchi intagliati, a destra **6 fori**: i posti presi sono fori "punzonati" (cerchi pieni del colore dell'asfalto), i liberi sono cerchi vuoti. Sotto: "N posti liberi". Giro pieno: timbro rosso ruotato **"Completo"** `#C8323C`. Giro bloccato: biglietto trasparente con bordo tratteggiato e testo "Si apre quando il giro N è pieno".
-- **Pulsante** "Prendi il tuo posto" → apre (sulla stessa pagina, sotto o in un pannello) il modulo: scelta del biglietto (andata e ritorno preselezionato), "Nome e cognome", "Telefono", pulsante "Prenota il posto". Errori in italiano, chiari e specifici, accanto al campo.
+- **Pulsante** "Prendi il tuo posto", sopra i giri → apre (sulla stessa pagina, sotto o in un pannello) il modulo: scelta del biglietto (andata e ritorno preselezionato), "Nome e cognome", "Telefono", pulsante "Prenota il posto". Errori in italiano, chiari e specifici, accanto al campo.
 - **Ogni giro aperto è un link** ("Vedi chi c'è") alla sua pagina `/giro/andata/N` o `/giro/ritorno/N`. I giri bloccati non si aprono.
 - **Pagina del giro:** titolo "Andata, giro N", posti presi, elenco dei prenotati con nome e tipo di biglietto; accanto a chi non ha pagato il pulsante "Paga N €" (PayPal), accanto agli altri il timbro "Pagato".
 - **Dopo la prenotazione** si va alla pagina del proprio giro (5.6).
@@ -165,7 +165,7 @@ Un'unica pagina, mobile-first, in due parti.
 
 ## 7. Pagina admin
 
-**Molto minimale:** carattere di sistema, sfondo chiaro, nessuna decorazione, nessuna scena 3D. Deve funzionare bene anche da telefono.
+**Molto minimale:** carattere di sistema, sfondo chiaro, nessuna decorazione, nessuna scena 3D. Si usa soprattutto da Safari su iPhone: bottoni alti almeno 44 px, colori di testo e sfondo sempre dichiarati, "Segna pagato" in evidenza e le azioni rare (sposta, elimina, segna da pagare) sotto "Altre azioni". Dopo un pagamento o uno spostamento la pagina torna sulla stessa persona. *(Aggiornato il 2026-12-28.)*
 
 - **Accesso:** `/admin`, protetto da una **password unica** salvata come secret del Worker (`ADMIN_PASSWORD`). Dopo il login, un cookie di sessione firmato (HttpOnly, Secure, SameSite=Strict, durata ~30 giorni). Pulsante "Esci". Nessun account.
 - **Riepilogo in alto:** prenotati totali, pagati, da pagare, incasso atteso/ricevuto (somma dei prezzi dei biglietti).

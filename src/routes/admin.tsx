@@ -93,19 +93,22 @@ admin.post('/admin/bookings', async (c) => {
 });
 
 const idOf = (s: string) => (/^\d+$/.test(s) ? Number(s) : -1);
+const dirOf = (v: unknown): Direction => (v === 'ret' ? 'ret' : 'out');
 
 admin.post('/admin/bookings/:id/paid', async (c) => {
   const body = await c.req.parseBody();
-  const ok = await setPaid(c.env.DB, idOf(c.req.param('id')), body.paid === '1');
-  return c.redirect(back({ m: ok ? 'paid' : 'not_found' }), 303);
+  const id = idOf(c.req.param('id'));
+  const ok = await setPaid(c.env.DB, id, body.paid === '1');
+  return c.redirect(back({ m: ok ? 'paid' : 'not_found' }) + `#${dirOf(body.dir)}-${id}`, 303);
 });
 
 admin.post('/admin/bookings/:id/move', async (c) => {
   const body = await c.req.parseBody();
-  const dir: Direction = body.dir === 'ret' ? 'ret' : 'out';
+  const dir = dirOf(body.dir);
+  const id = idOf(c.req.param('id'));
   const trip = typeof body.trip === 'string' && /^\d+$/.test(body.trip) ? Number(body.trip) : -1;
-  const r = await moveBooking(c.env.DB, idOf(c.req.param('id')), dir, trip);
-  return c.redirect(back(r === 'ok' ? { m: 'moved' } : { m: r, n: trip, d: dir }), 303);
+  const r = await moveBooking(c.env.DB, id, dir, trip);
+  return c.redirect(back(r === 'ok' ? { m: 'moved' } : { m: r, n: trip, d: dir }) + `#${dir}-${id}`, 303);
 });
 
 admin.post('/admin/bookings/:id/delete', async (c) => {

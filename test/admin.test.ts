@@ -139,6 +139,17 @@ describe('actions', () => {
     expect((await getBookingByToken(env.DB, a.booking.token))!.paid).toBe(false);
   });
 
+  it('comes back to the same person after paying or moving', async () => {
+    const a = await add('Uno Uno', '+393330000001');
+    if (a.status !== 'created') throw new Error();
+    const id = a.booking.id;
+    expect(await panel()).toContain(`id="ret-${id}"`);
+    const paid = await adminPost(`/admin/bookings/${id}/paid`, { paid: '1', dir: 'ret' });
+    expect(paid.headers.get('location')).toBe(`/admin?m=paid#ret-${id}`);
+    const moved = await adminPost(`/admin/bookings/${id}/move`, { dir: 'out', trip: '2' });
+    expect(moved.headers.get('location')).toBe(`/admin?m=moved#out-${id}`);
+  });
+
   it('move to a free trip', async () => {
     const a = await add('Uno Uno', '+393330000001');
     if (a.status !== 'created') throw new Error();
