@@ -3,7 +3,7 @@ import {
   MeshStandardMaterial, PlaneGeometry, Shape, ShapeGeometry, Sprite, Texture, TorusGeometry,
 } from 'three';
 
-/** Kia Carens III (2013–2019), metres. */
+
 export const CARENS = { length: 4.525, width: 1.805, height: 1.61, wheelbase: 2.75 };
 
 export type CarParts = {
