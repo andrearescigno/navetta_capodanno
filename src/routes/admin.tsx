@@ -1,10 +1,10 @@
 import { Hono } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { Bindings } from '../env';
-import { createBooking, deleteBooking, getBoard, listBookings, moveBooking, setPaid, type Direction } from '../db/bookings';
-import { updateSettings } from '../db/settings';
+import { createBooking, deleteBooking, getBoard, listBookings, moveBooking, setAddress, setPaid, type Direction } from '../db/bookings';
+import { getRoute, setRoute, updateSettings } from '../db/settings';
 import { DIR_WORD, isKind, MAX_TRIPS } from '../config';
-import { cleanName, normalizePhone } from '../lib/normalize';
+import { cleanAddress, cleanName, normalizePhone } from '../lib/normalize';
 import { createSession, passwordMatches, verifySession } from '../lib/session';
 import { MESSAGES } from './public';
 import { AdminPage } from '../views/AdminPage';
@@ -23,6 +23,8 @@ function messageFor(q: URLSearchParams): { text: string; ok: boolean } | undefin
     case 'name': return { text: MESSAGES.name, ok: false };
     case 'phone': return { text: MESSAGES.phone, ok: false };
     case 'kind': return { text: MESSAGES.kind, ok: false };
+    case 'address': return { text: MESSAGES.address, ok: false };
+    case 'address_saved': return { text: 'Via salvata.', ok: true };
     case 'moved': return { text: 'Spostamento fatto.', ok: true };
     case 'full': return { text: `Il giro ${n} di ${DIR_WORD[d]} è pieno.`, ok: false };
     case 'invalid': return { text: 'Giro non valido.', ok: false };
@@ -41,6 +43,12 @@ const back = (params: Record<string, string | number> = {}) => {
   return `/admin${q.size ? `?${q}` : ''}`;
 };
 
+/** null = left empty, undefined = not valid. */
+function optionalAddress(v: unknown): string | null | undefined {
+  if (typeof v !== 'string' || v.trim() === '') return null;
+  return cleanAddress(v) ?? undefined;
+}
+
 export const admin = new Hono<{ Bindings: Bindings }>();
 
 // Every state-changing request: same origin (CSRF) and, except login, a valid session.
@@ -57,9 +65,9 @@ admin.post('/admin/*', async (c, next) => {
 admin.get('/admin', async (c) => {
   const ok = await verifySession(getCookie(c, COOKIE), c.env.SESSION_SECRET, Date.now());
   if (!ok) return c.html('<!DOCTYPE html>' + (<LoginPage />).toString());
-  const [board, bookings] = await Promise.all([getBoard(c.env.DB), listBookings(c.env.DB)]);
+  const [board, bookings, route] = await Promise.all([getBoard(c.env.DB), listBookings(c.env.DB), getRoute(c.env.DB)]);
   const message = messageFor(new URL(c.req.url).searchParams);
-  return c.html('<!DOCTYPE html>' + (<AdminPage board={board} bookings={bookings} message={message} />).toString());
+  return c.html('<!DOCTYPE html>' + (<AdminPage board={board} bookings={bookings} route={route} message={message} />).toString());
 });
 
 admin.post('/admin/login', async (c) => {
@@ -87,7 +95,9 @@ admin.post('/admin/bookings', async (c) => {
   const phone = rawPhone === '' ? null : normalizePhone(rawPhone);
   if (rawPhone !== '' && !phone) return c.redirect(back({ m: 'phone' }), 303);
   if (!isKind(body.kind)) return c.redirect(back({ m: 'kind' }), 303);
-  const r = await createBooking(c.env.DB, { name, phone, kind: body.kind, ignoreClosed: true });
+  const pickup = optionalAddress(body.pickup), dropoff = optionalAddress(body.dropoff);
+  if (pickup === undefined || dropoff === undefined) return c.redirect(back({ m: 'address' }), 303);
+  const r = await createBooking(c.env.DB, { name, phone, kind: body.kind, ignoreClosed: true, pickup, dropoff });
   const m = r.status === 'created' ? 'added' : r.status === 'existing' ? 'exists' : 'sold_out';
   return c.redirect(back({ m }), 303);
 });
@@ -100,6 +110,16 @@ admin.post('/admin/bookings/:id/paid', async (c) => {
   const id = idOf(c.req.param('id'));
   const ok = await setPaid(c.env.DB, id, body.paid === '1');
   return c.redirect(back({ m: ok ? 'paid' : 'not_found' }) + `#${dirOf(body.dir)}-${id}`, 303);
+});
+
+admin.post('/admin/bookings/:id/address', async (c) => {
+  const body = await c.req.parseBody();
+  const dir = dirOf(body.dir);
+  const id = idOf(c.req.param('id'));
+  const address = optionalAddress(body.address);
+  if (address === undefined) return c.redirect(back({ m: 'address' }) + `#${dir}-${id}`, 303);
+  const ok = await setAddress(c.env.DB, id, dir, address);
+  return c.redirect(back({ m: ok ? 'address_saved' : 'not_found' }) + `#${dir}-${id}`, 303);
 });
 
 admin.post('/admin/bookings/:id/move', async (c) => {
@@ -122,6 +142,11 @@ admin.post('/admin/settings', async (c) => {
   const outTrips = num(body.outTrips), retTrips = num(body.retTrips);
   const inRange = (n: number) => Number.isInteger(n) && n >= 1 && n <= MAX_TRIPS;
   if (!inRange(outTrips) || !inRange(retTrips)) return c.redirect(back({ m: 'range' }), 303);
+  const start = optionalAddress(body.startAddress), party = optionalAddress(body.partyAddress);
+  if (start === undefined || party === undefined) return c.redirect(back({ m: 'address' }), 303);
   const r = await updateSettings(c.env.DB, { outTrips, retTrips, bookingsOpen: body.bookingsOpen === 'on' });
+  if (r.ok && typeof body.startAddress === 'string' && typeof body.partyAddress === 'string') {
+    await setRoute(c.env.DB, { start: start ?? '', party: party ?? '' });
+  }
   return c.redirect(back(r.ok ? { m: 'saved' } : { m: 'below', n: r.minTrips, d: r.dir }), 303);
 });

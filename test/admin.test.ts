@@ -1,7 +1,8 @@
 import { SELF, env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { createBooking, getBookingByToken, listBookings, moveBooking } from '../src/db/bookings';
-import { getSettings } from '../src/db/settings';
+import { MESSAGES } from '../src/routes/public';
+import { getRoute, getSettings } from '../src/db/settings';
 
 const ORIGIN = 'https://x';
 const form = (data: Record<string, string>) => new URLSearchParams(data).toString();
@@ -210,5 +211,62 @@ describe('actions', () => {
     await moveBooking(env.DB, a.booking.id, 'ret', 3);
     const r = await adminPost('/admin/settings', { outTrips: '4', retTrips: '2', bookingsOpen: 'on' });
     expect(await follow(r)).toContain('Ci sono persone nel giro 3 di ritorno: non puoi scendere sotto 3 giri.');
+  });
+});
+
+describe('addresses', () => {
+  const one = async () => {
+    const a = await createBooking(env.DB, { name: 'Uno Uno', phone: '+393330000001', pickup: 'Via Vecchia 1' });
+    if (a.status !== 'created') throw new Error();
+    return a.booking;
+  };
+
+  it('edits an address and shows it as text', async () => {
+    const { id } = await one();
+    const r = await adminPost(`/admin/bookings/${id}/address`, { dir: 'out', address: '<b>Via "Uno"</b> 1' });
+    expect(r.headers.get('location')).toBe(`/admin?m=address_saved#out-${id}`);
+    const html = await follow(r);
+    expect(html).toContain('Via salvata.');
+    expect(html).toContain('&lt;b&gt;Via');
+    expect(html).not.toContain('<b>Via');
+  });
+
+  it('an empty address clears it, a short one is refused', async () => {
+    const { id } = await one();
+    const r = await adminPost(`/admin/bookings/${id}/address`, { dir: 'out', address: 'Via' });
+    expect(await follow(r)).toContain(MESSAGES.address);
+    expect((await listBookings(env.DB))[0].pickup).toBe('Via Vecchia 1');
+    await adminPost(`/admin/bookings/${id}/address`, { dir: 'out', address: ' ' });
+    expect((await listBookings(env.DB))[0].pickup).toBeNull();
+    expect(await panel()).toContain('Via mancante');
+  });
+
+  it('manual booking works with and without addresses', async () => {
+    await adminPost('/admin/bookings', { name: 'Nonna Pina', phone: '', kind: 'both', pickup: 'Via Uno 1', dropoff: '' });
+    expect((await listBookings(env.DB))[0]).toMatchObject({ pickup: 'Via Uno 1', dropoff: null });
+    const r = await adminPost('/admin/bookings', { name: 'Zio Ugo', phone: '', kind: 'both', pickup: 'Via', dropoff: '' });
+    expect(await follow(r)).toContain(MESSAGES.address);
+    expect(await listBookings(env.DB)).toHaveLength(1);
+  });
+
+  it('settings save the route and leave it alone when the fields are absent', async () => {
+    await adminPost('/admin/settings', { outTrips: '4', retTrips: '4', startAddress: 'Via Casa 1', partyAddress: 'Via Festa 2' });
+    await adminPost('/admin/settings', { outTrips: '5', retTrips: '4' });
+    expect(await getRoute(env.DB)).toEqual({ start: 'Via Casa 1', party: 'Via Festa 2' });
+    const r = await adminPost('/admin/settings', { outTrips: '6', retTrips: '4', startAddress: 'Via', partyAddress: 'Via Festa 2' });
+    expect(await follow(r)).toContain(MESSAGES.address);
+    expect((await getSettings(env.DB)).outTrips).toBe(5);
+    expect(await panel()).toContain('value="Via Casa 1"');
+  });
+
+  it('people follow the stop order, whoever has none goes last', async () => {
+    for (const [i, n] of ['Prima', 'Seconda', 'Terza'].entries()) await add(`${n} Persona`, `+39333000000${i}`);
+    await env.DB.prepare(
+      "UPDATE bookings SET out_stop = CASE name WHEN 'Seconda Persona' THEN 2 WHEN 'Terza Persona' THEN 1 END").run();
+    const out = (await panel()).split('id="ret"')[0];
+    const at = (n: string) => out.indexOf(`<strong>${n}`);
+    expect(at('Terza')).toBeGreaterThan(0);
+    expect(at('Terza')).toBeLessThan(at('Seconda'));
+    expect(at('Seconda')).toBeLessThan(at('Prima'));
   });
 });

@@ -1,5 +1,6 @@
 import type { Booking, Board, Direction } from '../db/bookings';
 import { CAPACITY, KIND_LABEL, KINDS, kindOf, MAX_TRIPS, PRICES } from '../config';
+import type { Route } from '../db/settings';
 import { Layout } from './Layout';
 import { freeLabel } from './TripTicket';
 
@@ -48,12 +49,32 @@ function PaidForm({ b, dir }: { b: Booking; dir: Direction }) {
   );
 }
 
+/** Route order; whoever has no stop yet goes last, in booking order. */
+function byStop(dir: Direction) {
+  const stop = (b: Booking) => (dir === 'out' ? b.outStop : b.retStop) ?? Infinity;
+  return (a: Booking, b: Booking) =>
+    stop(a) === stop(b) ? a.createdAt.localeCompare(b.createdAt) || a.id - b.id : stop(a) - stop(b);
+}
+
+function AddressForm({ b, dir }: { b: Booking; dir: Direction }) {
+  return (
+    <form method="post" action={`/admin/bookings/${b.id}/address`} class="move">
+      <input type="hidden" name="dir" value={dir} />
+      <input name="address" maxlength={120} placeholder="Via Roma 12, Comune" value={(dir === 'out' ? b.pickup : b.dropoff) ?? ''}
+        aria-label={`${dir === 'out' ? 'Via di carico' : 'Via di scarico'} di ${b.name}`} />
+      <button type="submit">Salva via</button>
+    </form>
+  );
+}
+
 function Person(props: { b: Booking; dir: Direction; board: Board }) {
   const { b, dir } = props;
+  const address = dir === 'out' ? b.pickup : b.dropoff;
   return (
     <li class={b.paid ? 'paid' : 'due'} id={`${dir}-${b.id}`}>
       <div class="who"><strong>{b.name}</strong><span class="state">{b.paid ? 'Pagato' : 'Da pagare'}</span></div>
       <p class="muted">{`${ticketText(b, dir)}, prenotato il ${romeTime(b.createdAt)}`}</p>
+      <p class="address">{address ? `${dir === 'out' ? 'Carico' : 'Scarico'}: ${address}` : 'Via mancante'}</p>
       {b.phone ? (
         <div class="contact">
           <a class="btn" href={`tel:${b.phone}`} aria-label={`Chiama ${b.name}`}>Chiama</a>
@@ -65,6 +86,7 @@ function Person(props: { b: Booking; dir: Direction; board: Board }) {
         <summary>Altre azioni</summary>
         <div class="more">
           {b.phone && <p>{b.phone}</p>}
+          <AddressForm b={b} dir={dir} />
           <MoveForm b={b} dir={dir} counts={dir === 'out' ? props.board.out : props.board.ret} />
           {b.paid && <PaidForm b={b} dir={dir} />}
           <form method="post" action={`/admin/bookings/${b.id}/delete`} onsubmit={confirmDelete(b.name)}>
@@ -83,7 +105,7 @@ function DirectionSection(props: { dir: Direction; board: Board; bookings: Booki
     <section id={props.dir}>
       <h2>{DIR_LABEL[props.dir]}</h2>
       {counts.map((c, i) => {
-        const people = props.bookings.filter((b) => b[key] === i + 1);
+        const people = props.bookings.filter((b) => b[key] === i + 1).sort(byStop(props.dir));
         return (
           <div class="trip">
             <h3>{`Giro ${i + 1}`} <span class="muted">{`${c}/${CAPACITY}`}</span></h3>
@@ -95,7 +117,7 @@ function DirectionSection(props: { dir: Direction; board: Board; bookings: Booki
   );
 }
 
-export function AdminPage(props: { board: Board; bookings: Booking[]; message?: { text: string; ok: boolean } }) {
+export function AdminPage(props: { board: Board; bookings: Booking[]; route: Route; message?: { text: string; ok: boolean } }) {
   const total = props.bookings.length;
   const paid = props.bookings.filter((b) => b.paid);
   const euros = (list: Booking[]) => list.reduce((sum, b) => sum + PRICES[kindOf(b)], 0);
@@ -135,6 +157,8 @@ export function AdminPage(props: { board: Board; bookings: Booking[]; message?: 
               {KINDS.map((k) => <option value={k} selected={k === 'both'}>{`${KIND_LABEL[k]} (${PRICES[k]} €)`}</option>)}
             </select>
           </label>
+          <label>Via di carico, per l'andata (facoltativa)<input name="pickup" maxlength={120} placeholder="Via Roma 12, Comune" /></label>
+          <label>Via di scarico, per il ritorno (facoltativa)<input name="dropoff" maxlength={120} placeholder="Via Roma 12, Comune" /></label>
           <button type="submit" class="primary">Aggiungi</button>
         </form>
       </section>
@@ -144,6 +168,8 @@ export function AdminPage(props: { board: Board; bookings: Booking[]; message?: 
         <form method="post" action="/admin/settings" class="stack">
           <label>Giri di andata<input name="outTrips" type="number" inputmode="numeric" min={1} max={MAX_TRIPS} value={String(s.outTrips)} required /></label>
           <label>Giri di ritorno<input name="retTrips" type="number" inputmode="numeric" min={1} max={MAX_TRIPS} value={String(s.retTrips)} required /></label>
+          <label>Indirizzo di partenza dell'auto<input name="startAddress" maxlength={120} placeholder="Via Roma 12, Comune" value={props.route.start} /></label>
+          <label>Indirizzo della festa<input name="partyAddress" maxlength={120} placeholder="Via Roma 12, Comune" value={props.route.party} /></label>
           <label class="check"><input name="bookingsOpen" type="checkbox" checked={s.bookingsOpen} /> Prenotazioni aperte</label>
           <button type="submit" class="primary">Salva</button>
         </form>
