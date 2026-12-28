@@ -172,6 +172,7 @@ export function AdminPage(props: { board: Board; bookings: Booking[]; party: str
           <label>Giri di andata<input name="outTrips" type="number" inputmode="numeric" min={1} max={MAX_TRIPS} value={String(s.outTrips)} required /></label>
           <label>Giri di ritorno<input name="retTrips" type="number" inputmode="numeric" min={1} max={MAX_TRIPS} value={String(s.retTrips)} required /></label>
           <label>Indirizzo della festa<input name="partyAddress" maxlength={120} placeholder="Via Roma 12, Comune" value={props.party} /></label>
+          <p class="saved">{props.party ? <>Indirizzo salvato: <strong>{props.party}</strong></> : 'Nessun indirizzo salvato'}</p>
           <label class="check"><input name="bookingsOpen" type="checkbox" checked={s.bookingsOpen} /> Prenotazioni aperte</label>
           <button type="submit" class="primary">Salva</button>
         </form>

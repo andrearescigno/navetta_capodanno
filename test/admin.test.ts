@@ -384,3 +384,25 @@ describe('import', () => {
     expect((await adminPost('/admin/import/apply', { plan: answer }, { cookie: '' })).status).toBe(401);
   });
 });
+
+describe('settings stay visible', () => {
+  it('shows the saved address as text and in the field', async () => {
+    expect(await panel()).toContain('Nessun indirizzo salvato');
+    const r = await adminPost('/admin/settings', { outTrips: '4', retTrips: '4', partyAddress: 'Via Festa 2' });
+    expect(r.headers.get('location')).toBe('/admin?m=saved#settings');
+    const html = await follow(r);
+    expect(html).toContain('Indirizzo salvato: <strong>Via Festa 2</strong>');
+    expect(html).toContain('value="Via Festa 2"');
+  });
+
+  it('a refused save also comes back to the settings', async () => {
+    const r = await adminPost('/admin/settings', { outTrips: '4', retTrips: '4', partyAddress: 'Via' });
+    expect(r.headers.get('location')).toBe('/admin?m=address#settings');
+  });
+
+  it('the browser never keeps a copy of the admin pages', async () => {
+    const r = await SELF.fetch(`${ORIGIN}/admin`, { headers: { cookie: await cookie() } });
+    expect(r.headers.get('cache-control')).toBe('no-store');
+    expect((await SELF.fetch(`${ORIGIN}/admin`)).headers.get('cache-control')).toBe('no-store');
+  });
+});

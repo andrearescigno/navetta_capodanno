@@ -61,6 +61,12 @@ async function renderPanel(c: Context<{ Bindings: Bindings }>, message?: { text:
 
 export const admin = new Hono<{ Bindings: Bindings }>();
 
+// Names, phones and addresses change all the time: the browser must always ask for a fresh page.
+admin.use('/admin/*', async (c, next) => {
+  await next();
+  c.header('cache-control', 'no-store');
+});
+
 // Every state-changing request: same origin (CSRF) and, except login, a valid session.
 admin.post('/admin/*', async (c, next) => {
   const origin = c.req.header('origin');
@@ -86,7 +92,6 @@ admin.get('/admin/export', async (c) => {
   return c.body(JSON.stringify(buildExport(bookings, settings, party), null, 2), 200, {
     'content-type': 'application/json; charset=utf-8',
     'content-disposition': 'attachment; filename="navetta-giri.json"',
-    'cache-control': 'no-store',
   });
 });
 
@@ -161,12 +166,12 @@ admin.post('/admin/settings', async (c) => {
   const num = (v: unknown) => (typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : NaN);
   const outTrips = num(body.outTrips), retTrips = num(body.retTrips);
   const inRange = (n: number) => Number.isInteger(n) && n >= 1 && n <= MAX_TRIPS;
-  if (!inRange(outTrips) || !inRange(retTrips)) return c.redirect(back({ m: 'range' }), 303);
+  if (!inRange(outTrips) || !inRange(retTrips)) return c.redirect(back({ m: 'range' }) + '#settings', 303);
   const party = optionalAddress(body.partyAddress);
-  if (party === undefined) return c.redirect(back({ m: 'address' }), 303);
+  if (party === undefined) return c.redirect(back({ m: 'address' }) + '#settings', 303);
   const r = await updateSettings(c.env.DB, { outTrips, retTrips, bookingsOpen: body.bookingsOpen === 'on' });
   if (r.ok && typeof body.partyAddress === 'string') await setPartyAddress(c.env.DB, party ?? '');
-  return c.redirect(back(r.ok ? { m: 'saved' } : { m: 'below', n: r.minTrips, d: r.dir }), 303);
+  return c.redirect(back(r.ok ? { m: 'saved' } : { m: 'below', n: r.minTrips, d: r.dir }) + '#settings', 303);
 });
 
 const MAX_FILE = 200 * 1024;
