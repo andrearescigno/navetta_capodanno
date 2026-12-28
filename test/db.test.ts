@@ -1,9 +1,9 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import {
-  createBooking, deleteBooking, getBoard, getBookingByToken, listBookings, moveBooking, setPaid,
+  createBooking, deleteBooking, getBoard, getBookingByToken, listBookings, moveBooking, setAddress, setPaid,
 } from '../src/db/bookings';
-import { getSettings, updateSettings } from '../src/db/settings';
+import { getRoute, getSettings, setRoute, updateSettings } from '../src/db/settings';
 
 const db = () => env.DB;
 let seq = 0;
@@ -167,5 +167,37 @@ describe('setPaid', () => {
     await setPaid(db(), id, false);
     expect((await listBookings(db()))[0]).toMatchObject({ paid: false, paidAt: null });
     expect(await setPaid(db(), 99999, true)).toBe(false);
+  });
+});
+
+describe('addresses', () => {
+  it('stores only the addresses the ticket covers', async () => {
+    const b = created(await createBooking(db(), { ...person(), kind: 'out', pickup: 'Via Uno 1', dropoff: 'Via Due 2' }));
+    expect(b).toMatchObject({ pickup: 'Via Uno 1', dropoff: null, outStop: null, retStop: null });
+    const r = created(await createBooking(db(), { ...person(), kind: 'ret', pickup: 'Via Uno 1', dropoff: 'Via Due 2' }));
+    expect(r).toMatchObject({ pickup: null, dropoff: 'Via Due 2' });
+  });
+
+  it('setAddress edits one direction and refuses the one not booked', async () => {
+    const b = created(await createBooking(db(), { ...person(), kind: 'out', pickup: 'Via Uno 1' }));
+    expect(await setAddress(db(), b.id, 'out', 'Via Tre 3')).toBe(true);
+    expect((await getBookingByToken(db(), b.token))!.pickup).toBe('Via Tre 3');
+    expect(await setAddress(db(), b.id, 'ret', 'Via Tre 3')).toBe(false);
+    expect(await setAddress(db(), 99999, 'out', 'Via Tre 3')).toBe(false);
+    expect(await setAddress(db(), b.id, 'out', null)).toBe(true);
+    expect((await getBookingByToken(db(), b.token))!.pickup).toBeNull();
+  });
+
+  it('stores the start and party addresses', async () => {
+    expect(await getRoute(db())).toEqual({ start: '', party: '' });
+    await setRoute(db(), { start: 'Via Casa 1', party: 'Via Festa 2' });
+    expect(await getRoute(db())).toEqual({ start: 'Via Casa 1', party: 'Via Festa 2' });
+  });
+
+  it('moving someone by hand clears the stop of that direction only', async () => {
+    const [r] = await book(1);
+    await db().prepare('UPDATE bookings SET out_stop = 1, ret_stop = 4').run();
+    await moveBooking(db(), created(r).id, 'out', 2);
+    expect(await getBookingByToken(db(), created(r).token)).toMatchObject({ outTrip: 2, outStop: null, retStop: 4 });
   });
 });

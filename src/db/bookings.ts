@@ -7,7 +7,12 @@ export type Direction = 'out' | 'ret';
 export type Booking = {
   id: number; token: string; name: string; phone: string | null;
   /** null = the ticket does not cover that direction */
-  outTrip: number | null; retTrip: number | null; paid: boolean; createdAt: string; paidAt: string | null;
+  outTrip: number | null; retTrip: number | null;
+  /** private: shown to the admin only */
+  pickup: string | null; dropoff: string | null;
+  /** position along the route, null = not planned yet */
+  outStop: number | null; retStop: number | null;
+  paid: boolean; createdAt: string; paidAt: string | null;
 };
 export type Board = { settings: Settings; out: number[]; ret: number[] };
 export type CreateResult =
@@ -16,11 +21,13 @@ export type CreateResult =
 
 type Row = {
   id: number; token: string; name: string; phone: string | null; out_trip: number | null; ret_trip: number | null;
+  pickup: string | null; dropoff: string | null; out_stop: number | null; ret_stop: number | null;
   paid: number; created_at: string; paid_at: string | null;
 };
-const COLS = 'id, token, name, phone, out_trip, ret_trip, paid, created_at, paid_at';
+const COLS = 'id, token, name, phone, out_trip, ret_trip, pickup, dropoff, out_stop, ret_stop, paid, created_at, paid_at';
 const toBooking = (r: Row): Booking => ({
   id: r.id, token: r.token, name: r.name, phone: r.phone, outTrip: r.out_trip, retTrip: r.ret_trip,
+  pickup: r.pickup, dropoff: r.dropoff, outStop: r.out_stop, retStop: r.ret_stop,
   paid: r.paid === 1, createdAt: r.created_at, paidAt: r.paid_at,
 });
 
@@ -40,14 +47,15 @@ o AS (SELECT MIN(n) AS n FROM seq, s WHERE n <= s.out_trips
         AND (SELECT COUNT(*) FROM bookings WHERE out_trip = seq.n) < ${CAPACITY}),
 r AS (SELECT MIN(n) AS n FROM seq, s WHERE n <= s.ret_trips
         AND (SELECT COUNT(*) FROM bookings WHERE ret_trip = seq.n) < ${CAPACITY})
-INSERT INTO bookings (token, name, name_key, phone, out_trip, ret_trip)
-SELECT ?1, ?2, ?3, ?4, CASE WHEN ?6 = 1 THEN o.n END, CASE WHEN ?7 = 1 THEN r.n END FROM o, r, s
+INSERT INTO bookings (token, name, name_key, phone, out_trip, ret_trip, pickup, dropoff)
+SELECT ?1, ?2, ?3, ?4, CASE WHEN ?6 = 1 THEN o.n END, CASE WHEN ?7 = 1 THEN r.n END,
+  CASE WHEN ?6 = 1 THEN ?8 END, CASE WHEN ?7 = 1 THEN ?9 END FROM o, r, s
 WHERE (?6 = 0 OR o.n IS NOT NULL) AND (?7 = 0 OR r.n IS NOT NULL) AND (s.bookings_open = 1 OR ?5 = 1)`;
 
-/** `name` must already be cleaned and `phone` normalised (or null, admin only). */
+/** `name` and addresses must already be cleaned, `phone` normalised (or null, admin only). */
 export async function createBooking(
   db: D1Database,
-  input: { name: string; phone: string | null; kind?: Kind; ignoreClosed?: boolean },
+  input: { name: string; phone: string | null; kind?: Kind; ignoreClosed?: boolean; pickup?: string | null; dropoff?: string | null },
 ): Promise<CreateResult> {
   const key = nameKey(input.name);
   const kind = input.kind ?? 'both';
@@ -57,7 +65,8 @@ export async function createBooking(
   const token = newToken();
   try {
     const res = await db.prepare(INSERT_SQL)
-      .bind(token, input.name, key, input.phone, input.ignoreClosed ? 1 : 0, kind === 'ret' ? 0 : 1, kind === 'out' ? 0 : 1)
+      .bind(token, input.name, key, input.phone, input.ignoreClosed ? 1 : 0, kind === 'ret' ? 0 : 1, kind === 'out' ? 0 : 1,
+        input.pickup ?? null, input.dropoff ?? null)
       .run();
     if (res.meta.changes === 0) {
       const s = await getSettings(db);
@@ -118,9 +127,10 @@ export async function moveBooking(
   db: D1Database, id: number, dir: Direction, toTrip: number,
 ): Promise<'ok' | 'full' | 'invalid' | 'not_found'> {
   const col = dir === 'out' ? 'out_trip' : 'ret_trip';
+  const stop = dir === 'out' ? 'out_stop' : 'ret_stop';
   const limit = dir === 'out' ? 'out_trips' : 'ret_trips';
   const res = await db.prepare(
-    `UPDATE bookings SET ${col} = ?2 WHERE id = ?1 AND ${col} IS NOT NULL AND ?2 >= 1
+    `UPDATE bookings SET ${col} = ?2, ${stop} = NULL WHERE id = ?1 AND ${col} IS NOT NULL AND ?2 >= 1
        AND ?2 <= (SELECT ${limit} FROM settings WHERE id = 1)
        AND (SELECT COUNT(*) FROM bookings WHERE ${col} = ?2) < ${CAPACITY}`,
   ).bind(id, toTrip).run();
@@ -132,6 +142,13 @@ export async function moveBooking(
   const max = dir === 'out' ? s.outTrips : s.retTrips;
   if (!Number.isInteger(toTrip) || toTrip < 1 || toTrip > max) return 'invalid';
   return 'full';
+}
+
+/** False when the person does not exist or has no ticket for that direction. */
+export async function setAddress(db: D1Database, id: number, dir: Direction, address: string | null): Promise<boolean> {
+  const [col, trip] = dir === 'out' ? ['pickup', 'out_trip'] : ['dropoff', 'ret_trip'];
+  const res = await db.prepare(`UPDATE bookings SET ${col} = ?2 WHERE id = ?1 AND ${trip} IS NOT NULL`).bind(id, address).run();
+  return res.meta.changes > 0;
 }
 
 export async function deleteBooking(db: D1Database, id: number): Promise<boolean> {

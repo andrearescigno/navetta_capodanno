@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanName, nameKey, normalizePhone } from '../src/lib/normalize';
+import { cleanName, nameKey, normalizePhone, cleanAddress } from '../src/lib/normalize';
 
 describe('normalizePhone', () => {
   it('adds +39 to bare Italian numbers', () => {
@@ -38,4 +38,11 @@ describe('cleanName / nameKey', () => {
     expect(nameKey("Lucia D'Angelo")).toBe(nameKey("  lucia   d'angelo"));
     expect(nameKey('Niccolò')).toBe('niccolò');
   });
+});
+
+it('cleanAddress collapses spaces and wants 5 to 120 characters', () => {
+  expect(cleanAddress('  Via  Roma 12,  Prova ')).toBe('Via Roma 12, Prova');
+  expect(cleanAddress('Via')).toBeNull();
+  expect(cleanAddress('x'.repeat(120))).toHaveLength(120);
+  expect(cleanAddress('x'.repeat(121))).toBeNull();
 });

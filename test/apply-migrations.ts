@@ -7,6 +7,6 @@ await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
 beforeEach(async () => {
   await env.DB.batch([
     env.DB.prepare('DELETE FROM bookings'),
-    env.DB.prepare('UPDATE settings SET out_trips = 4, ret_trips = 4, bookings_open = 1 WHERE id = 1'),
+    env.DB.prepare("UPDATE settings SET out_trips = 4, ret_trips = 4, bookings_open = 1, start_address = '', party_address = '' WHERE id = 1"),
   ]);
 });

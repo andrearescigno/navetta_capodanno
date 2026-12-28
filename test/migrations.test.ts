@@ -2,7 +2,7 @@ import { env } from 'cloudflare:test';
 import { expect, it } from 'vitest';
 
 it('0002 keeps existing bookings and allows one-way ones', async () => {
-  const [init, oneWay] = env.TEST_MIGRATIONS;
+  const [init, oneWay, ...later] = env.TEST_MIGRATIONS;
   const run = async (queries: string[]) => { for (const q of queries) await env.DB.prepare(q).run(); };
   await run(['DROP TABLE bookings', 'DROP TABLE settings']);
   await run(init.queries);
@@ -24,4 +24,22 @@ it('0002 keeps existing bookings and allows one-way ones', async () => {
   await insert('b', null, 1);
   await expect(insert('c', null, null)).rejects.toThrow(/CHECK/);
   await expect(insert('a', 1, 1)).rejects.toThrow(/UNIQUE/);
+  for (const m of later) await run(m.queries); // leave the current schema to the next test
+});
+
+it('0003 keeps existing bookings and adds empty address columns', async () => {
+  const [init, oneWay, addresses] = env.TEST_MIGRATIONS;
+  const run = async (queries: string[]) => { for (const q of queries) await env.DB.prepare(q).run(); };
+  await run(['DROP TABLE bookings', 'DROP TABLE settings']);
+  await run(init.queries);
+  await run(oneWay.queries);
+  await env.DB.prepare("INSERT INTO bookings (token, name, name_key, out_trip, ret_trip, paid) VALUES ('tok', 'Marco', 'marco', 2, NULL, 1)").run();
+  const before = await env.DB.prepare('SELECT * FROM bookings').first();
+
+  await run(addresses.queries);
+
+  expect(await env.DB.prepare('SELECT * FROM bookings').first())
+    .toEqual({ ...before, pickup: null, dropoff: null, out_stop: null, ret_stop: null });
+  expect(await env.DB.prepare('SELECT * FROM settings').first())
+    .toMatchObject({ out_trips: 4, start_address: '', party_address: '' });
 });

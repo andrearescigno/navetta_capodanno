@@ -4,6 +4,12 @@ export function cleanName(raw: string): string | null {
   return name.length >= 2 && name.length <= 60 ? name : null;
 }
 
+/** Trim and collapse internal whitespace; null unless 5–120 characters. */
+export function cleanAddress(raw: string): string | null {
+  const address = raw.trim().replace(/\s+/g, ' ');
+  return address.length >= 5 && address.length <= 120 ? address : null;
+}
+
 /** Key used to detect duplicates: cleaned, lower-cased, accents preserved. */
 export function nameKey(name: string): string {
   return name.trim().replace(/\s+/g, ' ').toLowerCase();
