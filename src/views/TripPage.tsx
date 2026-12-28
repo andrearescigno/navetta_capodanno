@@ -1,5 +1,5 @@
 import type { Booking, Direction } from '../db/bookings';
-import { CAPACITY, KIND_LABEL, kindOf, PRICES } from '../config';
+import { CAPACITY, KIND_LABEL, kindOf, PRICES, WHEN } from '../config';
 import { Layout } from './Layout';
 import { ContactNote } from './ContactNote';
 import { freeLabel, Holes } from './TripTicket';
@@ -26,6 +26,7 @@ export function TripPage(props: { dir: Direction; n: number; people: Booking[]; 
         <Holes taken={people.length} />
         <p class="lead">{free === 0 ? 'Completo' : freeLabel(free)}</p>
         {own && <p class="own-note" role="status">Il tuo posto è in questo giro.</p>}
+        <p class="when">{WHEN}</p>
 
         {people.length === 0 ? <p class="status">Ancora nessuno in questo giro.</p> : (
           <ul class="people">

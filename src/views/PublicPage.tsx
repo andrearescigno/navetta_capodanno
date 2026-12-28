@@ -1,6 +1,6 @@
 import type { Board } from '../db/bookings';
 import { tripStates } from '../lib/trips';
-import { CAPACITY, KIND_LABEL, KINDS, PRICES, type Kind } from '../config';
+import { CAPACITY, KIND_LABEL, KINDS, PRICES, WHEN, type Kind } from '../config';
 import { Layout } from './Layout';
 import { ContactNote } from './ContactNote';
 import { PriceList } from './PriceList';
@@ -70,6 +70,7 @@ export function PublicPage(props: { board: Board; contact: string }) {
       <main id="booking" data-state={state}>
         <h2>I giri</h2>
         <p class="lead">Scegli andata, ritorno o entrambi e prendi il primo posto libero. Quando un giro è pieno si apre il successivo. Tocca un giro per vedere chi c'è e pagare.</p>
+        <p class="when">{WHEN}</p>
 
         {state === 'open' ? (
           <div class="act">

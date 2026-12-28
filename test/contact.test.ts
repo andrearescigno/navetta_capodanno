@@ -23,7 +23,8 @@ it('home, trips and personal page say whom to write to for cancelling', async ()
   await setContact(env.DB, '+393331234567');
   for (const p of ['/', '/giro/andata/1', `/p/${b.token}`]) {
     const page = await html(p);
-    expect(page).toContain('Devi annullare?');
+    expect(page).toContain('I giri di andata iniziano dopo la mezzanotte, quelli di ritorno a fine festa.');
+    expect(page).toContain('Devi annullare o hai esigenze particolari?');
     expect(page).toContain(LINK);
     expect(page).toContain('+39 333 123 4567');
     expect(page).not.toContain('Annulla prenotazione');
@@ -34,7 +35,7 @@ it('home, trips and personal page say whom to write to for cancelling', async ()
 });
 
 it('says nothing until the number is set', async () => {
-  expect(await html('/')).not.toContain('Devi annullare?');
+  expect(await html('/')).not.toContain('Devi annullare');
 });
 
 it('the site itself no longer cancels nor sets cookies', async () => {

@@ -1,6 +1,9 @@
 export const CAPACITY = 6;
 export const MAX_TRIPS = 20;
 
+/** When the trips run, shown to passengers. */
+export const WHEN = 'I giri di andata iniziano dopo la mezzanotte, quelli di ritorno a fine festa.';
+
 /** Direction names, also used in the trip page address. */
 export const DIR_WORD = { out: 'andata', ret: 'ritorno' } as const;
 

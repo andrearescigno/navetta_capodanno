@@ -30,7 +30,7 @@ function messageFor(q: URLSearchParams): { text: string; ok: boolean } | undefin
     case 'kind': return { text: MESSAGES.kind, ok: false };
     case 'address': return { text: MESSAGES.address, ok: false };
     case 'address_saved': return { text: 'Via salvata.', ok: true };
-    case 'contact': return { text: 'Numero per gli annullamenti non valido. Le impostazioni non sono state salvate.', ok: false };
+    case 'contact': return { text: 'Il tuo numero non è valido. Le impostazioni non sono state salvate.', ok: false };
     case 'party': return { text: "Prima scrivi nelle impostazioni l'indirizzo della festa.", ok: false };
     case 'imported': return { text: 'Giri riorganizzati.', ok: true };
     case 'tg_token': return { text: 'Telegram non accetta il token del bot. Controlla TELEGRAM_BOT_TOKEN su Cloudflare.', ok: false };
