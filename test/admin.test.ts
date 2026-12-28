@@ -2,7 +2,7 @@ import { SELF, env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { createBooking, getBookingByToken, listBookings, moveBooking } from '../src/db/bookings';
 import { MESSAGES } from '../src/routes/public';
-import { getRoute, getSettings, setRoute } from '../src/db/settings';
+import { getPartyAddress, getSettings, setPartyAddress } from '../src/db/settings';
 
 const ORIGIN = 'https://x';
 const form = (data: Record<string, string>) => new URLSearchParams(data).toString();
@@ -249,14 +249,15 @@ describe('addresses', () => {
     expect(await listBookings(env.DB)).toHaveLength(1);
   });
 
-  it('settings save the route and leave it alone when the fields are absent', async () => {
-    await adminPost('/admin/settings', { outTrips: '4', retTrips: '4', startAddress: 'Via Casa 1', partyAddress: 'Via Festa 2' });
+  it('settings save the party address and leave it alone when the field is absent', async () => {
+    await adminPost('/admin/settings', { outTrips: '4', retTrips: '4', partyAddress: 'Via Festa 2' });
     await adminPost('/admin/settings', { outTrips: '5', retTrips: '4' });
-    expect(await getRoute(env.DB)).toEqual({ start: 'Via Casa 1', party: 'Via Festa 2' });
-    const r = await adminPost('/admin/settings', { outTrips: '6', retTrips: '4', startAddress: 'Via', partyAddress: 'Via Festa 2' });
+    expect(await getPartyAddress(env.DB)).toBe('Via Festa 2');
+    const r = await adminPost('/admin/settings', { outTrips: '6', retTrips: '4', partyAddress: 'Via' });
     expect(await follow(r)).toContain(MESSAGES.address);
     expect((await getSettings(env.DB)).outTrips).toBe(5);
-    expect(await panel()).toContain('value="Via Casa 1"');
+    expect(await panel()).toContain('value="Via Festa 2"');
+    expect(await panel()).not.toContain('startAddress');
   });
 
   it('people follow the stop order, whoever has none goes last', async () => {
@@ -282,13 +283,12 @@ describe('export', () => {
     expect(await r.text()).not.toContain('Uno Uno');
   });
 
-  it('needs both route addresses', async () => {
-    await setRoute(env.DB, { start: 'Via Casa 1', party: '' });
-    expect(await follow(await download())).toContain('Prima scrivi nelle impostazioni gli indirizzi di partenza e della festa.');
+  it('needs the party address', async () => {
+    expect(await follow(await download())).toContain('Prima scrivi nelle impostazioni l&#39;indirizzo della festa.');
   });
 
   it('downloads the bookings as JSON', async () => {
-    await setRoute(env.DB, { start: 'Via Casa 1', party: 'Via Festa 2' });
+    await setPartyAddress(env.DB, 'Via Festa 2');
     await add('Uno Uno', '+393330000001');
     const r = await download();
     expect(r.status).toBe(200);

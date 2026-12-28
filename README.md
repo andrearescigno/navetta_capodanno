@@ -42,7 +42,7 @@ Da quel momento ogni push su `main` aggiorna il sito da solo.
 
 ## Riorganizzare i giri con un agente
 
-1. In `/admin`, *Impostazioni*, scrivi l'indirizzo di partenza dell'auto e quello della festa, e chiudi le prenotazioni.
+1. In `/admin`, *Impostazioni*, scrivi l'indirizzo della festa e chiudi le prenotazioni.
 2. Completa le vie mancanti: ogni persona ha il campo in *Altre azioni*.
 3. In *Organizza i giri* premi **Scarica JSON** e dai il file a un agente che può usare Google Maps. Le istruzioni sono già nel file, che contiene nomi, telefoni e vie: dallo solo a un servizio di cui ti fidi.
 4. Salva la risposta come file `.json` e caricala nella stessa sezione. Controlla l'anteprima e premi **Applica i nuovi giri**.

@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { Bindings } from '../env';
 import { applyPlan, createBooking, deleteBooking, getBoard, listBookings, moveBooking, setAddress, setPaid, type Direction } from '../db/bookings';
-import { getRoute, getSettings, setRoute, updateSettings } from '../db/settings';
+import { getPartyAddress, getSettings, setPartyAddress, updateSettings } from '../db/settings';
 import { DIR_WORD, isKind, MAX_TRIPS } from '../config';
 import { cleanAddress, cleanName, normalizePhone } from '../lib/normalize';
 import { buildExport, parsePlan } from '../lib/plan';
@@ -27,7 +27,7 @@ function messageFor(q: URLSearchParams): { text: string; ok: boolean } | undefin
     case 'kind': return { text: MESSAGES.kind, ok: false };
     case 'address': return { text: MESSAGES.address, ok: false };
     case 'address_saved': return { text: 'Via salvata.', ok: true };
-    case 'route': return { text: 'Prima scrivi nelle impostazioni gli indirizzi di partenza e della festa.', ok: false };
+    case 'party': return { text: "Prima scrivi nelle impostazioni l'indirizzo della festa.", ok: false };
     case 'imported': return { text: 'Giri riorganizzati.', ok: true };
     case 'moved': return { text: 'Spostamento fatto.', ok: true };
     case 'full': return { text: `Il giro ${n} di ${DIR_WORD[d]} è pieno.`, ok: false };
@@ -54,8 +54,8 @@ function optionalAddress(v: unknown): string | null | undefined {
 }
 
 async function renderPanel(c: Context<{ Bindings: Bindings }>, message?: { text: string; ok: boolean }, status: 200 | 400 = 200) {
-  const [board, bookings, route] = await Promise.all([getBoard(c.env.DB), listBookings(c.env.DB), getRoute(c.env.DB)]);
-  const page = <AdminPage board={board} bookings={bookings} route={route} message={message} />;
+  const [board, bookings, party] = await Promise.all([getBoard(c.env.DB), listBookings(c.env.DB), getPartyAddress(c.env.DB)]);
+  const page = <AdminPage board={board} bookings={bookings} party={party} message={message} />;
   return c.html('<!DOCTYPE html>' + page.toString(), status);
 }
 
@@ -81,9 +81,9 @@ admin.get('/admin', async (c) => {
 admin.get('/admin/export', async (c) => {
   const ok = await verifySession(getCookie(c, COOKIE), c.env.SESSION_SECRET, Date.now());
   if (!ok) return c.redirect('/admin', 303);
-  const [bookings, settings, route] = await Promise.all([listBookings(c.env.DB), getSettings(c.env.DB), getRoute(c.env.DB)]);
-  if (!route.start || !route.party) return c.redirect(back({ m: 'route' }) + '#settings', 303);
-  return c.body(JSON.stringify(buildExport(bookings, settings, route), null, 2), 200, {
+  const [bookings, settings, party] = await Promise.all([listBookings(c.env.DB), getSettings(c.env.DB), getPartyAddress(c.env.DB)]);
+  if (!party) return c.redirect(back({ m: 'party' }) + '#settings', 303);
+  return c.body(JSON.stringify(buildExport(bookings, settings, party), null, 2), 200, {
     'content-type': 'application/json; charset=utf-8',
     'content-disposition': 'attachment; filename="navetta-giri.json"',
     'cache-control': 'no-store',
@@ -162,12 +162,10 @@ admin.post('/admin/settings', async (c) => {
   const outTrips = num(body.outTrips), retTrips = num(body.retTrips);
   const inRange = (n: number) => Number.isInteger(n) && n >= 1 && n <= MAX_TRIPS;
   if (!inRange(outTrips) || !inRange(retTrips)) return c.redirect(back({ m: 'range' }), 303);
-  const start = optionalAddress(body.startAddress), party = optionalAddress(body.partyAddress);
-  if (start === undefined || party === undefined) return c.redirect(back({ m: 'address' }), 303);
+  const party = optionalAddress(body.partyAddress);
+  if (party === undefined) return c.redirect(back({ m: 'address' }), 303);
   const r = await updateSettings(c.env.DB, { outTrips, retTrips, bookingsOpen: body.bookingsOpen === 'on' });
-  if (r.ok && typeof body.startAddress === 'string' && typeof body.partyAddress === 'string') {
-    await setRoute(c.env.DB, { start: start ?? '', party: party ?? '' });
-  }
+  if (r.ok && typeof body.partyAddress === 'string') await setPartyAddress(c.env.DB, party ?? '');
   return c.redirect(back(r.ok ? { m: 'saved' } : { m: 'below', n: r.minTrips, d: r.dir }), 303);
 });
 

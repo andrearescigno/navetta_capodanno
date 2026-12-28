@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applyPlan, createBooking, deleteBooking, getBoard, getBookingByToken, listBookings, moveBooking, setAddress, setPaid,
 } from '../src/db/bookings';
-import { getRoute, getSettings, setRoute, updateSettings } from '../src/db/settings';
+import { getPartyAddress, getSettings, setPartyAddress, updateSettings } from '../src/db/settings';
 
 const db = () => env.DB;
 let seq = 0;
@@ -188,10 +188,10 @@ describe('addresses', () => {
     expect((await getBookingByToken(db(), b.token))!.pickup).toBeNull();
   });
 
-  it('stores the start and party addresses', async () => {
-    expect(await getRoute(db())).toEqual({ start: '', party: '' });
-    await setRoute(db(), { start: 'Via Casa 1', party: 'Via Festa 2' });
-    expect(await getRoute(db())).toEqual({ start: 'Via Casa 1', party: 'Via Festa 2' });
+  it('stores the party address', async () => {
+    expect(await getPartyAddress(db())).toBe('');
+    await setPartyAddress(db(), 'Via Festa 2');
+    expect(await getPartyAddress(db())).toBe('Via Festa 2');
   });
 
   it('moving someone by hand clears the stop of that direction only', async () => {

@@ -1,7 +1,7 @@
 # Riorganizzare i giri con un agente: specifica breve
 
 **Data:** 28 dicembre 2026
-**Stato:** approvata il 28 dicembre 2026
+**Stato:** approvata il 28 dicembre 2026; corretta lo stesso giorno dall'utente: ogni giro parte dalla festa e ci torna, quindi l'indirizzo di partenza dell'auto non serve
 
 ## Perché
 L'organizzatore guida la navetta la notte di Capodanno. Oggi i giri si riempiono in ordine di prenotazione, senza guardare dove abitano le persone. Vuole giri più corti possibile, calcolati da un agente AI che consulta Google Maps, senza studiare la mappa né spostare le persone una per una.
@@ -40,7 +40,7 @@ L'utente ha deciso anche che il prompt sta dentro il JSON e che la risposta è u
 ### Admin
 - Ogni persona mostra la via del tratto in cui è elencata. In "Altre azioni" si aggiunge o si corregge: serve per chi è già prenotato.
 - In "Aggiungi prenotazione" le vie sono facoltative.
-- In "Impostazioni" ci sono due campi nuovi: indirizzo della festa e indirizzo da cui parte l'auto.
+- In "Impostazioni" c'è un campo nuovo: indirizzo della festa.
 
 ```
 Organizza i giri
@@ -50,7 +50,7 @@ Organizza i giri
   [ Controlla e importa ]
 ```
 
-- **Scarica JSON** richiede i due indirizzi nelle impostazioni. Con vie mancanti avvisa ma scarica lo stesso.
+- **Scarica JSON** richiede l'indirizzo della festa nelle impostazioni. Con vie mancanti avvisa ma scarica lo stesso.
 - Se le prenotazioni sono aperte, consiglia di chiuderle prima.
 
 ### Import
@@ -69,7 +69,6 @@ Dopo l'import l'admin elenca le persone nell'ordine delle fermate. Chi si aggiun
 ```json
 {
   "prompt": "...",
-  "partenza": "...",
   "festa": "...",
   "posti_per_giro": 6,
   "max_giri_andata": 4,
@@ -92,11 +91,11 @@ Dopo l'import l'admin elenca le persone nell'ordine delle fermate. Chi si aggiun
 Conta l'`id`; il nome serve solo a chi legge.
 
 ## Prompt
-> Sei incaricato di organizzare i giri di una navetta di Capodanno. In questo file trovi l'indirizzo di partenza dell'auto, quello della festa e le persone prenotate.
+> Sei incaricato di organizzare i giri di una navetta di Capodanno. In questo file trovi l'indirizzo della festa e le persone prenotate.
 >
 > **Obiettivo:** ricomponi i giri e l'ordine delle fermate in modo che ogni giro sia il più corto possibile e che i chilometri totali siano i minimi. A parità di chilometri, evita un giro molto più lungo degli altri.
 >
-> **Percorsi:** c'è una sola auto. All'andata il primo giro inizia dalla partenza, i successivi dalla festa; ogni giro carica le persone in `via_carico` e finisce alla festa. Al ritorno ogni giro inizia dalla festa e lascia le persone in `via_scarico`; poi l'auto torna alla festa per il giro seguente, e dopo l'ultimo torna alla partenza. Conta anche i tratti a vuoto.
+> **Percorsi:** c'è una sola auto e ogni giro parte dalla festa e torna alla festa. All'andata l'auto parte vuota dalla festa, carica le persone in `via_carico` e le porta alla festa. Al ritorno parte dalla festa con le persone, le lascia in `via_scarico` e torna vuota alla festa. La lunghezza di un giro è tutto il percorso, compreso il tratto a vuoto.
 >
 > **Google Maps:** usa gli strumenti che hai per trovare gli indirizzi e le distanze reali in auto. Non stimare a occhio: se non hai accesso a Google Maps, dillo e fermati. Invia a Google Maps solo gli indirizzi, mai nomi o telefoni.
 >

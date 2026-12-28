@@ -1,9 +1,9 @@
 /** Instructions for the agent that reorganises the rides. Travels inside the exported JSON. */
-export const PROMPT = `Sei incaricato di organizzare i giri di una navetta di Capodanno. In questo file trovi l'indirizzo di partenza dell'auto, quello della festa e le persone prenotate.
+export const PROMPT = `Sei incaricato di organizzare i giri di una navetta di Capodanno. In questo file trovi l'indirizzo della festa e le persone prenotate.
 
 Obiettivo: ricomponi i giri e l'ordine delle fermate in modo che ogni giro sia il più corto possibile e che i chilometri totali siano i minimi. A parità di chilometri, evita un giro molto più lungo degli altri.
 
-Percorsi: c'è una sola auto. All'andata il primo giro inizia dalla partenza, i successivi dalla festa; ogni giro carica le persone in "via_carico" e finisce alla festa. Al ritorno ogni giro inizia dalla festa e lascia le persone in "via_scarico"; poi l'auto torna alla festa per il giro seguente, e dopo l'ultimo torna alla partenza. Conta anche i tratti a vuoto.
+Percorsi: c'è una sola auto e ogni giro parte dalla festa e torna alla festa. All'andata l'auto parte vuota dalla festa, carica le persone in "via_carico" e le porta alla festa. Al ritorno parte dalla festa con le persone, le lascia in "via_scarico" e torna vuota alla festa. La lunghezza di un giro è tutto il percorso, compreso il tratto a vuoto.
 
 Google Maps: usa gli strumenti che hai per trovare gli indirizzi e le distanze reali in auto. Non stimare a occhio: se non hai accesso a Google Maps, dillo e fermati. Invia a Google Maps solo gli indirizzi, mai nomi o telefoni.
 

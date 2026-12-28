@@ -1,6 +1,6 @@
 import { CAPACITY, DIR_WORD, KIND_LABEL, kindOf } from '../config';
 import type { Booking, Direction } from '../db/bookings';
-import type { Route, Settings } from '../db/settings';
+import type { Settings } from '../db/settings';
 import { nameKey } from './normalize';
 import { PROMPT } from './prompt';
 
@@ -16,11 +16,10 @@ export function missingAddresses(bookings: Booking[]): { name: string; dirs: Dir
     .filter((m) => m.dirs.length > 0);
 }
 
-export function buildExport(bookings: Booking[], settings: Settings, route: Route) {
+export function buildExport(bookings: Booking[], settings: Settings, party: string) {
   return {
     prompt: PROMPT,
-    partenza: route.start,
-    festa: route.party,
+    festa: party,
     posti_per_giro: CAPACITY,
     max_giri_andata: settings.outTrips,
     max_giri_ritorno: settings.retTrips,

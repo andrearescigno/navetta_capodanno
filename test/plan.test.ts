@@ -3,7 +3,7 @@ import type { Booking } from '../src/db/bookings';
 import { buildExport, missingAddresses, parsePlan } from '../src/lib/plan';
 
 const settings = { outTrips: 4, retTrips: 4, bookingsOpen: false };
-const route = { start: 'Via Casa 1', party: 'Via Festa 2' };
+const party = 'Via Festa 2';
 const booking = (b: Partial<Booking>): Booking => ({
   id: 1, token: 't', name: 'Marco Rossi', phone: '+393381234567', outTrip: 1, retTrip: 1, pickup: null, dropoff: null,
   outStop: null, retStop: null, paid: false, createdAt: '2026-12-17 10:00:00.000', paidAt: null, ...b,
@@ -11,14 +11,16 @@ const booking = (b: Partial<Booking>): Booking => ({
 
 describe('buildExport', () => {
   it('has the prompt first and everyone\'s data', () => {
-    const file = buildExport([booking({ id: 12, retTrip: null, pickup: 'Via Uno 1' })], settings, route);
+    const file = buildExport([booking({ id: 12, retTrip: null, pickup: 'Via Uno 1' })], settings, party);
     expect(Object.keys(file)).toEqual(
-      ['prompt', 'partenza', 'festa', 'posti_per_giro', 'max_giri_andata', 'max_giri_ritorno', 'persone']);
-    expect(file).toMatchObject({ partenza: 'Via Casa 1', festa: 'Via Festa 2', posti_per_giro: 6, max_giri_andata: 4, max_giri_ritorno: 4 });
+      ['prompt', 'festa', 'posti_per_giro', 'max_giri_andata', 'max_giri_ritorno', 'persone']);
+    expect(file).toMatchObject({ festa: 'Via Festa 2', posti_per_giro: 6, max_giri_andata: 4, max_giri_ritorno: 4 });
     expect(file.persone[0]).toEqual({
       id: 12, nome: 'Marco Rossi', telefono: '+393381234567', biglietto: 'solo andata',
       via_carico: 'Via Uno 1', via_scarico: null, giro_andata: 1, giro_ritorno: null,
     });
+    expect(file.prompt).toContain('ogni giro parte dalla festa e torna alla festa');
+    expect(file.prompt).not.toMatch(/partenza/);
     expect(file.prompt).toContain('Google Maps');
     expect(file.prompt).toContain('"fermate"');
   });
@@ -68,7 +70,7 @@ describe('parsePlan', () => {
     ['no ritorno', { andata: good.andata }, format],
     ['odd shapes', { andata: [null], ritorno: [] }, format],
     ['odd stops', { andata: [{ giro: 1, fermate: [null] }], ritorno: [] }, format],
-    ['the exported file', buildExport(people, settings, route), 'Questo è il file scaricato dal sito, non la risposta dell\'agente.'],
+    ['the exported file', buildExport(people, settings, party), 'Questo è il file scaricato dal sito, non la risposta dell\'agente.'],
     ['someone missing', { ...good, ritorno: [trip(1, 1)] }, 'Manca Due (ritorno). Se hai cambiato le prenotazioni, scarica di nuovo il JSON.'],
     ['unknown id', { ...good, ritorno: [trip(1, 1, 2, 99)] }, 'La persona con id 99 non è tra i prenotati. Se hai cambiato le prenotazioni, scarica di nuovo il JSON.'],
     ['someone twice', { ...good, andata: [trip(1, 2, 1), trip(2, 3, '1')] }, 'Uno compare più volte all\'andata.'],

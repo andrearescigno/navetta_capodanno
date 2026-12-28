@@ -27,15 +27,11 @@ export async function updateSettings(
   return { ok: true };
 }
 
-/** Where the car starts the night and where the party is; '' = not set yet. */
-export type Route = { start: string; party: string };
-
-export async function getRoute(db: D1Database): Promise<Route> {
-  const r = await db.prepare('SELECT start_address AS start, party_address AS party FROM settings WHERE id = 1').first<Route>();
-  if (!r) throw new Error('settings row missing');
-  return { start: r.start, party: r.party };
+/** Every ride starts and ends here; '' = not set yet. (The start_address column is unused.) */
+export async function getPartyAddress(db: D1Database): Promise<string> {
+  return (await db.prepare('SELECT party_address FROM settings WHERE id = 1').first<string>('party_address')) ?? '';
 }
 
-export async function setRoute(db: D1Database, r: Route): Promise<void> {
-  await db.prepare('UPDATE settings SET start_address = ?1, party_address = ?2 WHERE id = 1').bind(r.start, r.party).run();
+export async function setPartyAddress(db: D1Database, address: string): Promise<void> {
+  await db.prepare('UPDATE settings SET party_address = ?1 WHERE id = 1').bind(address).run();
 }

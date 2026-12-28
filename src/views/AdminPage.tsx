@@ -1,6 +1,5 @@
 import type { Booking, Board, Direction } from '../db/bookings';
 import { CAPACITY, KIND_LABEL, KINDS, kindOf, MAX_TRIPS, PRICES } from '../config';
-import type { Route } from '../db/settings';
 import { Layout } from './Layout';
 import { PlanSection } from './PlanSection';
 import { freeLabel } from './TripTicket';
@@ -118,7 +117,7 @@ function DirectionSection(props: { dir: Direction; board: Board; bookings: Booki
   );
 }
 
-export function AdminPage(props: { board: Board; bookings: Booking[]; route: Route; message?: { text: string; ok: boolean } }) {
+export function AdminPage(props: { board: Board; bookings: Booking[]; party: string; message?: { text: string; ok: boolean } }) {
   const total = props.bookings.length;
   const paid = props.bookings.filter((b) => b.paid);
   const euros = (list: Booking[]) => list.reduce((sum, b) => sum + PRICES[kindOf(b)], 0);
@@ -172,8 +171,7 @@ export function AdminPage(props: { board: Board; bookings: Booking[]; route: Rou
         <form method="post" action="/admin/settings" class="stack">
           <label>Giri di andata<input name="outTrips" type="number" inputmode="numeric" min={1} max={MAX_TRIPS} value={String(s.outTrips)} required /></label>
           <label>Giri di ritorno<input name="retTrips" type="number" inputmode="numeric" min={1} max={MAX_TRIPS} value={String(s.retTrips)} required /></label>
-          <label>Indirizzo di partenza dell'auto<input name="startAddress" maxlength={120} placeholder="Via Roma 12, Comune" value={props.route.start} /></label>
-          <label>Indirizzo della festa<input name="partyAddress" maxlength={120} placeholder="Via Roma 12, Comune" value={props.route.party} /></label>
+          <label>Indirizzo della festa<input name="partyAddress" maxlength={120} placeholder="Via Roma 12, Comune" value={props.party} /></label>
           <label class="check"><input name="bookingsOpen" type="checkbox" checked={s.bookingsOpen} /> Prenotazioni aperte</label>
           <button type="submit" class="primary">Salva</button>
         </form>
