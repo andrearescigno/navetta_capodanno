@@ -1,6 +1,7 @@
 import type { Booking, Board, Direction } from '../db/bookings';
 import { CAPACITY, KIND_LABEL, KINDS, kindOf, MAX_TRIPS, PRICES } from '../config';
 import { Layout } from './Layout';
+import { freeLabel } from './TripTicket';
 
 const DIR_LABEL: Record<Direction, string> = { out: 'Andata', ret: 'Ritorno' };
 
@@ -27,39 +28,50 @@ function MoveForm(props: { b: Booking; dir: Direction; counts: number[] }) {
     .filter((t) => t.n !== current && t.free > 0);
   if (options.length === 0) return null;
   return (
-    <form method="post" action={`/admin/bookings/${props.b.id}/move`} class="inline">
+    <form method="post" action={`/admin/bookings/${props.b.id}/move`} class="move">
       <input type="hidden" name="dir" value={props.dir} />
       <select name="trip" aria-label={`Sposta ${props.b.name} (${DIR_LABEL[props.dir].toLowerCase()})`}>
-        {options.map((t) => <option value={String(t.n)}>{`Giro ${t.n} (${t.free} liberi)`}</option>)}
+        {options.map((t) => <option value={String(t.n)}>{`Giro ${t.n} (${freeLabel(t.free)})`}</option>)}
       </select>
       <button type="submit">Sposta</button>
     </form>
   );
 }
 
-function Person(props: { b: Booking; dir: Direction; board: Board }) {
-  const { b } = props;
-  const wa = b.phone ? `https://wa.me/${b.phone.replace(/^\+/, '')}` : null;
+function PaidForm({ b, dir }: { b: Booking; dir: Direction }) {
   return (
-    <li class={b.paid ? 'paid' : 'due'}>
-      <div class="who">
-        <strong>{b.name}</strong>
-        <span class="state">{b.paid ? 'Pagato' : 'Da pagare'}</span>
-        {b.phone
-          ? <span class="contact"><a href={`tel:${b.phone}`}>{b.phone}</a> <a href={wa!} target="_blank" rel="noopener">WhatsApp</a></span>
-          : <span class="contact muted">senza telefono</span>}
-        <span class="muted">{`${ticketText(b, props.dir)}, prenotato il ${romeTime(b.createdAt)}`}</span>
-      </div>
-      <div class="actions">
-        <form method="post" action={`/admin/bookings/${b.id}/paid`} class="inline">
-          <input type="hidden" name="paid" value={b.paid ? '0' : '1'} />
-          <button type="submit">{b.paid ? 'Segna da pagare' : 'Segna pagato'}</button>
-        </form>
-        <MoveForm b={b} dir={props.dir} counts={props.dir === 'out' ? props.board.out : props.board.ret} />
-        <form method="post" action={`/admin/bookings/${b.id}/delete`} class="inline" onsubmit={confirmDelete(b.name)}>
-          <button type="submit" class="danger">Elimina</button>
-        </form>
-      </div>
+    <form method="post" action={`/admin/bookings/${b.id}/paid`}>
+      <input type="hidden" name="dir" value={dir} />
+      <input type="hidden" name="paid" value={b.paid ? '0' : '1'} />
+      <button type="submit" class={b.paid ? undefined : 'primary'}>{b.paid ? 'Segna da pagare' : 'Segna pagato'}</button>
+    </form>
+  );
+}
+
+function Person(props: { b: Booking; dir: Direction; board: Board }) {
+  const { b, dir } = props;
+  return (
+    <li class={b.paid ? 'paid' : 'due'} id={`${dir}-${b.id}`}>
+      <div class="who"><strong>{b.name}</strong><span class="state">{b.paid ? 'Pagato' : 'Da pagare'}</span></div>
+      <p class="muted">{`${ticketText(b, dir)}, prenotato il ${romeTime(b.createdAt)}`}</p>
+      {b.phone ? (
+        <div class="contact">
+          <a class="btn" href={`tel:${b.phone}`} aria-label={`Chiama ${b.name}`}>Chiama</a>
+          <a class="btn" href={`https://wa.me/${b.phone.replace(/^\+/, '')}`} target="_blank" rel="noopener" aria-label={`Scrivi a ${b.name} su WhatsApp`}>WhatsApp</a>
+        </div>
+      ) : <p class="muted">Senza telefono</p>}
+      {!b.paid && <PaidForm b={b} dir={dir} />}
+      <details>
+        <summary>Altre azioni</summary>
+        <div class="more">
+          {b.phone && <p>{b.phone}</p>}
+          <MoveForm b={b} dir={dir} counts={dir === 'out' ? props.board.out : props.board.ret} />
+          {b.paid && <PaidForm b={b} dir={dir} />}
+          <form method="post" action={`/admin/bookings/${b.id}/delete`} onsubmit={confirmDelete(b.name)}>
+            <button type="submit" class="danger">Elimina prenotazione</button>
+          </form>
+        </div>
+      </details>
     </li>
   );
 }
@@ -68,16 +80,14 @@ function DirectionSection(props: { dir: Direction; board: Board; bookings: Booki
   const counts = props.dir === 'out' ? props.board.out : props.board.ret;
   const key = props.dir === 'out' ? 'outTrip' : 'retTrip';
   return (
-    <section>
+    <section id={props.dir}>
       <h2>{DIR_LABEL[props.dir]}</h2>
       {counts.map((c, i) => {
         const people = props.bookings.filter((b) => b[key] === i + 1);
         return (
           <div class="trip">
             <h3>{`Giro ${i + 1}`} <span class="muted">{`${c}/${CAPACITY}`}</span></h3>
-            {people.length === 0
-              ? <p class="muted">Nessuno.</p>
-              : <ul>{people.map((b) => <Person b={b} dir={props.dir} board={props.board} />)}</ul>}
+            {people.length > 0 && <ul>{people.map((b) => <Person b={b} dir={props.dir} board={props.board} />)}</ul>}
           </div>
         );
       })}
@@ -105,10 +115,17 @@ export function AdminPage(props: { board: Board; bookings: Booking[]; message?: 
         <div><dt>Incassati</dt><dd>{`${euros(paid)} € su ${euros(props.bookings)} €`}</dd></div>
       </dl>
 
+      <nav aria-label="Sezioni">
+        <a class="btn" href="#out">Andata</a>
+        <a class="btn" href="#ret">Ritorno</a>
+        <a class="btn" href="#add">Aggiungi</a>
+        <a class="btn" href="#settings">Impostazioni</a>
+      </nav>
+
       <DirectionSection dir="out" board={props.board} bookings={props.bookings} />
       <DirectionSection dir="ret" board={props.board} bookings={props.bookings} />
 
-      <section>
+      <section id="add">
         <h2>Aggiungi prenotazione</h2>
         <form method="post" action="/admin/bookings" class="stack">
           <label>Nome e cognome<input name="name" required maxlength={60} /></label>
@@ -118,17 +135,17 @@ export function AdminPage(props: { board: Board; bookings: Booking[]; message?: 
               {KINDS.map((k) => <option value={k} selected={k === 'both'}>{`${KIND_LABEL[k]} (${PRICES[k]} €)`}</option>)}
             </select>
           </label>
-          <button type="submit">Aggiungi</button>
+          <button type="submit" class="primary">Aggiungi</button>
         </form>
       </section>
 
-      <section>
+      <section id="settings">
         <h2>Impostazioni</h2>
         <form method="post" action="/admin/settings" class="stack">
-          <label>Giri di andata<input name="outTrips" type="number" min={1} max={MAX_TRIPS} value={String(s.outTrips)} required /></label>
-          <label>Giri di ritorno<input name="retTrips" type="number" min={1} max={MAX_TRIPS} value={String(s.retTrips)} required /></label>
+          <label>Giri di andata<input name="outTrips" type="number" inputmode="numeric" min={1} max={MAX_TRIPS} value={String(s.outTrips)} required /></label>
+          <label>Giri di ritorno<input name="retTrips" type="number" inputmode="numeric" min={1} max={MAX_TRIPS} value={String(s.retTrips)} required /></label>
           <label class="check"><input name="bookingsOpen" type="checkbox" checked={s.bookingsOpen} /> Prenotazioni aperte</label>
-          <button type="submit">Salva</button>
+          <button type="submit" class="primary">Salva</button>
         </form>
       </section>
     </Layout>
