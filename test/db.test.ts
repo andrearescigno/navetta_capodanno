@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import {
-  createBooking, deleteBooking, getBoard, getBookingByToken, listBookings, moveBooking, setAddress, setPaid,
+  applyPlan, createBooking, deleteBooking, getBoard, getBookingByToken, listBookings, moveBooking, setAddress, setPaid,
 } from '../src/db/bookings';
 import { getRoute, getSettings, setRoute, updateSettings } from '../src/db/settings';
 
@@ -199,5 +199,49 @@ describe('addresses', () => {
     await db().prepare('UPDATE bookings SET out_stop = 1, ret_stop = 4').run();
     await moveBooking(db(), created(r).id, 'out', 2);
     expect(await getBookingByToken(db(), created(r).token)).toMatchObject({ outTrip: 2, outStop: null, retStop: 4 });
+  });
+});
+
+describe('applyPlan', () => {
+  const swap = (list: Awaited<ReturnType<typeof listBookings>>) => {
+    const next = { 1: 0, 2: 0 } as Record<number, number>;
+    return {
+      out: list.map((b) => { const trip = 3 - b.outTrip!; return { id: b.id, trip, stop: ++next[trip] }; }),
+      ret: list.filter((b) => b.retTrip !== null).map((b, i) => ({ id: b.id, trip: b.retTrip!, stop: i + 1 })),
+      notes: [],
+    };
+  };
+
+  it('swaps two full trips and touches nothing else', async () => {
+    await book(12);
+    await setPaid(db(), (await listBookings(db()))[0].id, true);
+    const before = await listBookings(db());
+    const plan = swap(before);
+    expect(await applyPlan(db(), plan, before)).toBe(true);
+    const byId = (l: typeof before) => [...l].sort((a, b) => a.id - b.id);
+    expect(byId(await listBookings(db()))).toEqual(byId(before.map((b) => ({
+      ...b,
+      outTrip: 3 - b.outTrip!, outStop: plan.out.find((s) => s.id === b.id)!.stop,
+      retStop: plan.ret.find((s) => s.id === b.id)!.stop,
+    }))));
+  });
+
+  it('changes nothing if a booking was added or deleted meanwhile', async () => {
+    await book(12);
+    const seen = await listBookings(db());
+    await book(1);
+    const added = await listBookings(db());
+    expect(await applyPlan(db(), swap(seen), seen)).toBe(false);
+    expect(await listBookings(db())).toEqual(added);
+    await deleteBooking(db(), seen[0].id);
+    const deleted = await listBookings(db());
+    expect(await applyPlan(db(), swap(added.filter((b) => b.outTrip! < 3)), added)).toBe(false);
+    expect(await listBookings(db())).toEqual(deleted);
+  });
+
+  it('keeps one-way tickets one-way', async () => {
+    const b = created(await createBooking(db(), { ...person(), kind: 'out' }));
+    expect(await applyPlan(db(), { out: [{ id: b.id, trip: 3, stop: 1 }], ret: [], notes: [] }, [b])).toBe(true);
+    expect((await listBookings(db()))[0]).toMatchObject({ outTrip: 3, outStop: 1, retTrip: null, retStop: null });
   });
 });

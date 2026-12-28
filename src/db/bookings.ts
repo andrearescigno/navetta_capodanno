@@ -1,4 +1,5 @@
 import { CAPACITY, MAX_TRIPS, type Kind } from '../config';
+import type { Plan } from '../lib/plan';
 import { nameKey } from '../lib/normalize';
 import { newToken } from '../lib/token';
 import { getSettings, type Settings } from './settings';
@@ -142,6 +143,30 @@ export async function moveBooking(
   const max = dir === 'out' ? s.outTrips : s.retTrips;
   if (!Number.isInteger(toTrip) || toTrip < 1 || toTrip > max) return 'invalid';
   return 'full';
+}
+
+const signature = (list: Booking[]) => [...list].sort((a, b) => a.id - b.id)
+  .map((b) => `${b.id}:${b.outTrip === null ? 0 : 1}:${b.retTrip === null ? 0 : 1}`).join(',');
+
+/**
+ * Rewrites every trip from a plan already checked against `seen`. One statement, so it is all or nothing;
+ * false, with nothing changed, when bookings were added or deleted after `seen` was read.
+ */
+export async function applyPlan(db: D1Database, plan: Plan, seen: Booking[]): Promise<boolean> {
+  const out = new Map(plan.out.map((s) => [s.id, s]));
+  const ret = new Map(plan.ret.map((s) => [s.id, s]));
+  const rows = seen.map(({ id }) => ({
+    id, out: out.get(id)?.trip ?? null, outStop: out.get(id)?.stop ?? null,
+    ret: ret.get(id)?.trip ?? null, retStop: ret.get(id)?.stop ?? null,
+  }));
+  const res = await db.prepare(
+    `UPDATE bookings SET (out_trip, out_stop, ret_trip, ret_stop) = (
+       SELECT value ->> 'out', value ->> 'outStop', value ->> 'ret', value ->> 'retStop'
+       FROM json_each(?1) WHERE value ->> 'id' = bookings.id)
+     WHERE (SELECT group_concat(k) FROM (
+       SELECT id || ':' || (out_trip IS NOT NULL) || ':' || (ret_trip IS NOT NULL) AS k FROM bookings ORDER BY id)) = ?2`,
+  ).bind(JSON.stringify(rows), signature(seen)).run();
+  return res.meta.changes > 0;
 }
 
 /** False when the person does not exist or has no ticket for that direction. */
