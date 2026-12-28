@@ -24,7 +24,7 @@ it('home, trips and personal page say whom to write to for cancelling', async ()
   for (const p of ['/', '/giro/andata/1', `/p/${b.token}`]) {
     const page = await html(p);
     expect(page).toContain('I giri di andata iniziano dopo la mezzanotte, quelli di ritorno a fine festa.');
-    expect(page).toContain('I giri diventano definitivi a prenotazioni chiuse: fino ad allora il tuo può cambiare.');
+    expect(page).toContain('Una volta prenotato, il posto è tuo. A prenotazioni chiuse può cambiare solo l&#39;ordine dei giri.');
     expect(page).toContain('Devi annullare o hai esigenze particolari?');
     expect(page).toContain(LINK);
     expect(page).toContain('+39 333 123 4567');

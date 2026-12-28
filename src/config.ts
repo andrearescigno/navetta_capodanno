@@ -3,8 +3,8 @@ export const MAX_TRIPS = 20;
 
 /** When the trips run, shown to passengers. */
 export const WHEN = 'I giri di andata iniziano dopo la mezzanotte, quelli di ritorno a fine festa.';
-/** The organiser rearranges the trips once everyone has booked. */
-export const PROVISIONAL = 'I giri diventano definitivi a prenotazioni chiuse: fino ad allora il tuo può cambiare.';
+/** The seat is certain; the organiser may only rearrange the trips once everyone has booked. */
+export const PROVISIONAL = 'Una volta prenotato, il posto è tuo. A prenotazioni chiuse può cambiare solo l\'ordine dei giri.';
 
 /** Direction names, also used in the trip page address. */
 export const DIR_WORD = { out: 'andata', ret: 'ritorno' } as const;
