@@ -1,11 +1,12 @@
 import { SELF, env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { listBookings } from '../src/db/bookings';
+import { MESSAGES } from '../src/routes/public';
 import { updateSettings } from '../src/db/settings';
 
 const post = (body: Record<string, unknown>) =>
   SELF.fetch('https://x/api/bookings', {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'both', ...body }),
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'both', pickup: 'Via Uno 1', dropoff: 'Via Due 2', ...body }),
   });
 
 describe('POST /api/bookings', () => {
@@ -32,6 +33,17 @@ describe('POST /api/bookings', () => {
       expect(await r.json()).toEqual({ errors: { kind: 'Scegli andata, ritorno o entrambi.' } });
     }
     expect(await listBookings(env.DB)).toHaveLength(0);
+  });
+
+  it('requires only the addresses the ticket covers', async () => {
+    expect((await post({ name: 'A Uno', phone: '3381234567', kind: 'out', dropoff: '' })).status).toBe(201);
+    expect((await post({ name: 'B Due', phone: '3381234567', kind: 'ret', pickup: '' })).status).toBe(201);
+    expect(await listBookings(env.DB)).toMatchObject([
+      { name: 'B Due', pickup: null, dropoff: 'Via Due 2' }, { name: 'A Uno', pickup: 'Via Uno 1', dropoff: null },
+    ]);
+    const r = await post({ name: 'C Tre', phone: '3381234567', kind: 'both', pickup: '', dropoff: 'Via' });
+    expect(r.status).toBe(400);
+    expect(await r.json()).toEqual({ errors: { pickup: MESSAGES.address, dropoff: MESSAGES.address } });
   });
 
   it('validation errors in Italian', async () => {

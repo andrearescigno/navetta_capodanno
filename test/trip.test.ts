@@ -75,3 +75,14 @@ describe('GET /p/:token', () => {
     expect(r.headers.get('location')).toBe('/');
   });
 });
+
+it('addresses never reach a public page', async () => {
+  const r = await createBooking(env.DB, {
+    name: 'Anna Privata', phone: '+393381234567', kind: 'both', pickup: 'Via Segreta 9', dropoff: 'Via Nascosta 8',
+  });
+  if (r.status !== 'created') throw new Error(r.status);
+  for (const path of ['/', '/giro/andata/1', '/giro/ritorno/1', `/p/${r.booking.token}`]) {
+    const page = await html(path);
+    expect(page).not.toMatch(/Segreta|Nascosta/);
+  }
+});

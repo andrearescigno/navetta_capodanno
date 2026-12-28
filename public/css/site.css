@@ -136,6 +136,11 @@ a.tk:hover { background: #EEF3E1; }
 .kind-full { display: none; font-size: 13px; }
 .form .kind:has(input:disabled) { border-style: dashed; color: #9EA398; cursor: not-allowed; }
 .form .kind:has(input:disabled) .kind-full { display: inline; }
+.form [data-dir] { display: grid; gap: 6px; }
+.form ::placeholder { color: #5C6684; opacity: 1; }
+.form:has(input[value=ret]:checked) [data-dir=out],
+.form:has(input[value=out]:checked) [data-dir=ret] { display: none; }
+.form .note { margin-top: 2px; }
 .form .cta { margin-top: 16px; justify-self: start; }
 .err { color: var(--error); font-size: 14px; min-height: 0; }
 .err:empty { display: none; }

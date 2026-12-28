@@ -39,6 +39,16 @@ function KindChoice({ available }: { available: Kind[] }) {
   );
 }
 
+/** The CSS hides the block of the direction the chosen ticket does not cover. */
+function AddressField(props: { dir: 'out' | 'ret'; name: string; label: string }) {
+  return (
+    <div data-dir={props.dir}>
+      <label>{props.label}<input name={props.name} autocomplete="off" maxlength={120} placeholder="Via Roma 12, Comune" /></label>
+      <p class="err" data-for={props.name}></p>
+    </div>
+  );
+}
+
 export function PublicPage(props: { board: Board }) {
   const state = pageState(props.board);
   return (
@@ -70,6 +80,9 @@ export function PublicPage(props: { board: Board }) {
               <p class="err" data-for="name"></p>
               <label>Telefono<input name="phone" type="tel" inputmode="tel" autocomplete="tel" required /></label>
               <p class="err" data-for="phone"></p>
+              <AddressField dir="out" name="pickup" label="Via di carico (andata)" />
+              <AddressField dir="ret" name="dropoff" label="Via di scarico (ritorno)" />
+              <p class="note">Serve per organizzare i giri. Non compare sul sito.</p>
               <div class="hp" aria-hidden="true"><label>Sito web<input name="website" tabindex={-1} autocomplete="off" /></label></div>
               <button class="cta" type="submit">Prenota il posto</button>
               <p class="err" data-for="form"></p>

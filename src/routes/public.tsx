@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono';
 import type { Bindings } from '../env';
 import { createBooking, getBoard, getBookingByToken, listTrip, type Booking, type Direction } from '../db/bookings';
 import { getSettings } from '../db/settings';
-import { cleanName, normalizePhone } from '../lib/normalize';
+import { cleanAddress, cleanName, normalizePhone } from '../lib/normalize';
 import { DIR_WORD, isKind, kindOf, paypalBase, PRICES, type Kind } from '../config';
 import { PublicPage } from '../views/PublicPage';
 import { TripPage } from '../views/TripPage';
@@ -20,6 +20,7 @@ export const MESSAGES = {
   name: 'Scrivi nome e cognome (da 2 a 60 caratteri).',
   phone: 'Scrivi un numero di telefono valido, ad esempio 338 123 4567.',
   kind: 'Scegli andata, ritorno o entrambi.',
+  address: 'Scrivi via, numero civico e comune (da 5 a 120 caratteri).',
   sold_out: 'Posti esauriti per questo biglietto.',
   closed: 'Prenotazioni chiuse.',
 } as const;
@@ -39,13 +40,17 @@ publicApi.post('/api/bookings', async (c) => {
   const name = typeof body.name === 'string' ? cleanName(body.name) : null;
   const phone = typeof body.phone === 'string' ? normalizePhone(body.phone) : null;
   const kind = isKind(body.kind) ? body.kind : null;
-  const errors: { name?: string; phone?: string; kind?: string } = {};
+  const pickup = typeof body.pickup === 'string' ? cleanAddress(body.pickup) : null;
+  const dropoff = typeof body.dropoff === 'string' ? cleanAddress(body.dropoff) : null;
+  const errors: { name?: string; phone?: string; kind?: string; pickup?: string; dropoff?: string } = {};
   if (!name) errors.name = MESSAGES.name;
   if (!phone) errors.phone = MESSAGES.phone;
   if (!kind) errors.kind = MESSAGES.kind;
-  if (!name || !phone || !kind) return c.json({ errors }, 400);
+  if (kind && kind !== 'ret' && !pickup) errors.pickup = MESSAGES.address;
+  if (kind && kind !== 'out' && !dropoff) errors.dropoff = MESSAGES.address;
+  if (!name || !phone || !kind || errors.pickup || errors.dropoff) return c.json({ errors }, 400);
 
-  const r = await createBooking(c.env.DB, { name, phone, kind });
+  const r = await createBooking(c.env.DB, { name, phone, kind, pickup, dropoff });
   if (!('booking' in r)) {
     return c.json({ error: r.status, message: MESSAGES[r.status] }, 409);
   }

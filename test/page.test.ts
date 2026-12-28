@@ -27,6 +27,13 @@ describe('GET /', () => {
     expect(html).not.toContain('href="/giro/andata/3"'); // not open yet
   });
 
+  it('asks for the addresses and says they stay private', async () => {
+    const html = await page();
+    expect(html).toContain('name="pickup"');
+    expect(html).toContain('name="dropoff"');
+    expect(html).toContain('Serve per organizzare i giri. Non compare sul sito.');
+  });
+
   it('uses singular for one free seat', async () => {
     await book(5);
     expect(await page()).toContain('1 posto libero');
