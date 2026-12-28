@@ -1,6 +1,6 @@
-import type { Board } from '../db/bookings';
+import type { Board, Booking } from '../db/bookings';
 import { tripStates } from '../lib/trips';
-import { CAPACITY, KIND_LABEL, KINDS, PRICES, type Kind } from '../config';
+import { CAPACITY, KIND_LABEL, kindOf, KINDS, PRICES, type Kind } from '../config';
 import { Layout } from './Layout';
 import { PriceList } from './PriceList';
 import { TripTicket } from './TripTicket';
@@ -49,7 +49,7 @@ function AddressField(props: { dir: 'out' | 'ret'; name: string; label: string }
   );
 }
 
-export function PublicPage(props: { board: Board }) {
+export function PublicPage(props: { board: Board; own: Booking[]; notice?: string }) {
   const state = pageState(props.board);
   return (
     <Layout title="Navetta per Capodanno" css="/css/site.css" head={<script dangerouslySetInnerHTML={{ __html: NO_3D }} />}>
@@ -67,6 +67,20 @@ export function PublicPage(props: { board: Board }) {
       </section>
 
       <main id="booking" data-state={state}>
+        {props.notice && <p class="notice" role="status">{props.notice}</p>}
+        {props.own.length > 0 && (
+          <section class="mine">
+            <h2>{props.own.length === 1 ? 'La tua prenotazione' : 'Le tue prenotazioni'}</h2>
+            <ul class="people">
+              {props.own.map((b) => (
+                <li>
+                  <div class="who"><strong>{b.name}</strong><span>{KIND_LABEL[kindOf(b)]}</span></div>
+                  <a class="pay" href={`/p/${b.token}`} aria-label={`Apri la prenotazione di ${b.name}`}>Apri</a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         <h2>I giri</h2>
         <p class="lead">Scegli andata, ritorno o entrambi e prendi il primo posto libero. Quando un giro è pieno si apre il successivo. Tocca un giro per vedere chi c'è e pagare.</p>
 

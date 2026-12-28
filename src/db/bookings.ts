@@ -90,6 +90,24 @@ export async function getBookingByToken(db: D1Database, token: string): Promise<
   return r ? toBooking(r) : null;
 }
 
+/** The bookings with these tokens, skipping the ones that no longer exist. */
+export async function getBookingsByTokens(db: D1Database, tokens: string[]): Promise<Booking[]> {
+  if (tokens.length === 0) return [];
+  const { results } = await db.prepare(
+    `SELECT ${COLS} FROM bookings WHERE token IN (SELECT value FROM json_each(?1)) ORDER BY created_at, id`,
+  ).bind(JSON.stringify(tokens)).all<Row>();
+  return results.map(toBooking);
+}
+
+/** Cancelled by the passenger. The conditions are in the statement: a payment marked meanwhile is never lost. */
+export async function cancelBooking(db: D1Database, token: string): Promise<'ok' | 'refused' | 'not_found'> {
+  const res = await db.prepare(
+    'DELETE FROM bookings WHERE token = ?1 AND paid = 0 AND (SELECT bookings_open FROM settings WHERE id = 1) = 1',
+  ).bind(token).run();
+  if (res.meta.changes > 0) return 'ok';
+  return (await getBookingByToken(db, token)) ? 'refused' : 'not_found';
+}
+
 export async function listBookings(db: D1Database): Promise<Booking[]> {
   const { results } = await db.prepare(`SELECT ${COLS} FROM bookings ORDER BY out_trip, created_at, id`).all<Row>();
   return results.map(toBooking);

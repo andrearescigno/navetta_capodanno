@@ -1,7 +1,7 @@
 # Annullare la propria prenotazione: specifica breve
 
 **Data:** 28 dicembre 2026
-**Stato:** da approvare
+**Stato:** approvata il 28 dicembre 2026, con il cookie al posto di localStorage
 
 ## Perché
 Chi cambia idea oggi deve scrivere all'organizzatore. L'utente vuole che possa annullare da solo, ma il sito non ha account e non deve averli.
@@ -22,9 +22,9 @@ Chi cambia idea oggi deve scrivere all'organizzatore. L'utente vuole che possa a
 ## Approcci
 | Approccio | Pro e contro | Esito |
 |---|---|---|
-| **A. Link personale, ricordato dal telefono** | Usa il codice segreto che ogni prenotazione ha già; chi conosce nome e numero di un amico potrebbe aprirne la prenotazione | **Proposto da Claude** |
-| B. Solo nella stessa sessione | Più semplice; dal giorno dopo non si può più annullare | Alternativa |
-| C. Codice via SMS | Più sicuro; costa e richiede un servizio esterno | Alternativa |
+| **A. Link personale, ricordato dal telefono** | Usa il codice segreto che ogni prenotazione ha già; chi conosce nome e numero di un amico potrebbe aprirne la prenotazione | **Scelto dall'utente** |
+| B. Solo nella stessa sessione | Più semplice; dal giorno dopo non si può più annullare | Scartato |
+| C. Codice via SMS | Più sicuro; costa e richiede un servizio esterno | Scartato |
 
 ## Chi può annullare
 | Situazione | Cosa vede nella sua pagina |
@@ -49,8 +49,9 @@ Salva il link: ti serve per ritrovare la prenotazione.
 
 ### Home
 - Il telefono ricorda le prenotazioni fatte da lì e quelle aperte dal link personale.
-- Sopra "Prendi il tuo posto" compare "Le tue prenotazioni", con un link per ogni nome. Compare anche a prenotazioni chiuse.
+- In cima alla sezione dei giri compare "Le tue prenotazioni", con un link per ogni nome. Compare anche a prenotazioni chiuse.
 - Le prenotazioni che non esistono più spariscono dall'elenco.
+- La memoria è un cookie `prenotazioni` impostato dal server (HttpOnly, Secure, SameSite=Lax, 60 giorni) con al massimo 20 codici.
 - Se il browser blocca la memoria, l'elenco non compare e tutto il resto funziona.
 
 ### Chi perde il link

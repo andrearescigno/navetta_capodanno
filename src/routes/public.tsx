@@ -1,8 +1,9 @@
 import { Hono, type Context } from 'hono';
 import type { Bindings } from '../env';
-import { createBooking, getBoard, getBookingByToken, listTrip, type Booking, type Direction } from '../db/bookings';
+import { cancelBooking, createBooking, getBoard, getBookingByToken, getBookingsByTokens, listTrip, type Booking, type Direction } from '../db/bookings';
 import { getSettings } from '../db/settings';
 import { cleanAddress, cleanName, normalizePhone } from '../lib/normalize';
+import { forgetBooking, ownTokens, rememberBooking } from '../lib/own';
 import { DIR_WORD, isKind, kindOf, paypalBase, PRICES, type Kind } from '../config';
 import { PublicPage } from '../views/PublicPage';
 import { TripPage } from '../views/TripPage';
@@ -54,17 +55,25 @@ publicApi.post('/api/bookings', async (c) => {
   if (!('booking' in r)) {
     return c.json({ error: r.status, message: MESSAGES[r.status] }, 409);
   }
+  if (kindOf(r.booking) === kind) rememberBooking(c, r.booking.token);
   return c.json({ created: r.status === 'created', booking: toView(r.booking) }, r.status === 'created' ? 201 : 200);
 });
 
+// Text is built here, never taken from the URL.
+const NOTICES: Record<string, string> = {
+  annullata: 'Prenotazione annullata. Il posto è di nuovo libero.',
+  assente: "Questa prenotazione non c'è più.",
+};
+
 publicApi.get('/', async (c) => {
-  const board = await getBoard(c.env.DB);
-  return c.html('<!DOCTYPE html>' + (<PublicPage board={board} />).toString());
+  const [board, own] = await Promise.all([getBoard(c.env.DB), getBookingsByTokens(c.env.DB, ownTokens(c))]);
+  c.header('cache-control', 'private, no-cache');
+  return c.html('<!DOCTYPE html>' + (<PublicPage board={board} own={own} notice={NOTICES[c.req.query('m') ?? '']} />).toString());
 });
 
 async function renderTrip(c: Context<{ Bindings: Bindings }>, dir: Direction, n: number, own?: Booking) {
-  const people = await listTrip(c.env.DB, dir, n);
-  const page = <TripPage dir={dir} n={n} people={people} paypal={paypalBase(c.env.PAYPAL_ME_USER)} own={own} />;
+  const [people, settings] = await Promise.all([listTrip(c.env.DB, dir, n), getSettings(c.env.DB)]);
+  const page = <TripPage dir={dir} n={n} people={people} paypal={paypalBase(c.env.PAYPAL_ME_USER)} own={own} bookingsOpen={settings.bookingsOpen} />;
   return c.html('<!DOCTYPE html>' + page.toString());
 }
 
@@ -82,5 +91,18 @@ publicApi.get('/giro/:direction/:n', async (c) => {
 publicApi.get('/p/:token', async (c) => {
   const b = await getBookingByToken(c.env.DB, c.req.param('token'));
   if (!b) return c.redirect('/');
+  rememberBooking(c, b.token);
+  c.header('cache-control', 'private, no-cache');
   return b.outTrip !== null ? renderTrip(c, 'out', b.outTrip, b) : renderTrip(c, 'ret', b.retTrip!, b);
+});
+
+/** Whoever has the token owns the booking. POST only: a link preview must not cancel anything. */
+publicApi.post('/p/:token/annulla', async (c) => {
+  const origin = c.req.header('origin');
+  if (origin && origin !== new URL(c.req.url).origin) return c.text('Origine non valida', 403);
+  const token = c.req.param('token');
+  const r = await cancelBooking(c.env.DB, token);
+  if (r === 'refused') return c.redirect(`/p/${encodeURIComponent(token)}`, 303); // the page says why
+  forgetBooking(c, token);
+  return c.redirect(`/?m=${r === 'ok' ? 'annullata' : 'assente'}#booking`, 303);
 });

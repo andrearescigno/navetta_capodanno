@@ -107,6 +107,11 @@ a.tk:hover { background: #EEF3E1; }
 .trip-page .h.x { background: var(--ticket); border-color: var(--ticket); }
 .trip-page .lead { margin-top: 12px; }
 .own-note { margin-top: 24px; font-size: 18px; font-weight: 800; }
+.own-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 16px; }
+.own-actions .note { flex-basis: 100%; margin: 0; }
+.cancel { font: inherit; font-weight: 800; font-size: 17px; padding: 14px 22px; border: 2px solid var(--error); border-radius: 6px; background: transparent; color: var(--error); cursor: pointer; }
+.notice { margin: 0 0 28px; padding: 14px 18px; border-radius: 6px; background: var(--ticket); color: var(--ink); font-weight: 800; }
+.mine { margin-bottom: 56px; max-width: 560px; }
 .people { list-style: none; margin: 24px 0 0; padding: 4px 18px; background: var(--ticket); color: var(--ink); border-radius: 6px; }
 .people li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 0; }
 .people li + li { border-top: 2px dashed rgba(35, 48, 90, .35); }
