@@ -304,3 +304,83 @@ describe('export', () => {
     expect(html).toContain('Chiudi le prenotazioni prima di scaricare');
   });
 });
+
+describe('import', () => {
+  async function upload(content: string | null, headers: Record<string, string> = {}) {
+    const body = new FormData();
+    if (content !== null) body.set('file', new File([content], 'risposta.json', { type: 'application/json' }));
+    return SELF.fetch(`${ORIGIN}/admin/import`, {
+      method: 'POST', redirect: 'manual', headers: { origin: ORIGIN, cookie: await cookie(), ...headers }, body,
+    });
+  }
+  /** Two people in trip 1; the answer inverts them and sends the first to trip 2 of the way back. */
+  async function setup() {
+    await add('Uno Uno', '+393330000001');
+    await add('Due Due', '+393330000002');
+    const [uno, due] = (await listBookings(env.DB)).sort((a, b) => a.id - b.id);
+    const answer = JSON.stringify({
+      andata: [{ giro: 1, fermate: [{ id: due.id }, { id: uno.id }] }],
+      ritorno: [{ giro: 1, fermate: [{ id: due.id }] }, { giro: 2, fermate: [{ id: uno.id }] }],
+      note: ['<b>12 km</b>'],
+    });
+    return { uno, due, answer };
+  }
+
+  it('preview shows the new trips and changes nothing', async () => {
+    const { answer } = await setup();
+    const before = await listBookings(env.DB);
+    const r = await upload(answer);
+    expect(r.status).toBe(200);
+    const html = await r.text();
+    expect(html).toContain('Era nel giro 1');
+    expect(html).toContain('&lt;b&gt;12 km');
+    expect(html).not.toContain('<b>12 km');
+    expect(html).toContain('Applica i nuovi giri');
+    expect(html.match(/Era nel giro/g)).toHaveLength(1);
+    expect(await listBookings(env.DB)).toEqual(before);
+  });
+
+  it('apply reorders and comes back to the panel', async () => {
+    const { answer, uno, due } = await setup();
+    const r = await adminPost('/admin/import/apply', { plan: answer });
+    expect(r.status).toBe(303);
+    expect(r.headers.get('location')).toBe('/admin?m=imported#out');
+    const html = await follow(r);
+    expect(html).toContain('Giri riorganizzati.');
+    expect(html.indexOf(`id="out-${due.id}"`)).toBeLessThan(html.indexOf(`id="out-${uno.id}"`));
+    expect((await getBookingByToken(env.DB, uno.token))).toMatchObject({ outTrip: 1, outStop: 2, retTrip: 2, retStop: 1 });
+  });
+
+  it('a bad file shows the reason and changes nothing', async () => {
+    await setup();
+    const before = await listBookings(env.DB);
+    const r = await upload('ciao');
+    expect(r.status).toBe(400);
+    expect(await r.text()).toContain('Il file non è nel formato previsto.');
+    expect(await listBookings(env.DB)).toEqual(before);
+  });
+
+  it('asks for a file of at most 200 KB', async () => {
+    for (const content of [null, '', 'x'.repeat(200 * 1024 + 1)]) {
+      const r = await upload(content);
+      expect(r.status).toBe(400);
+      expect(await r.text()).toContain('Scegli il file JSON con la risposta dell&#39;agente (massimo 200 KB).');
+    }
+  });
+
+  it('a booking deleted after the preview stops the import', async () => {
+    const { answer, uno, due } = await setup();
+    await adminPost(`/admin/bookings/${uno.id}/delete`, {});
+    const r = await adminPost('/admin/import/apply', { plan: answer });
+    expect(r.status).toBe(400);
+    expect(await r.text()).toContain('scarica di nuovo il JSON');
+    expect(await listBookings(env.DB)).toMatchObject([{ id: due.id, outStop: null }]);
+  });
+
+  it('needs a session and the same origin', async () => {
+    const { answer } = await setup();
+    expect((await upload(answer, { cookie: '' })).status).toBe(401);
+    expect((await upload(answer, { origin: 'https://evil.example' })).status).toBe(403);
+    expect((await adminPost('/admin/import/apply', { plan: answer }, { cookie: '' })).status).toBe(401);
+  });
+});

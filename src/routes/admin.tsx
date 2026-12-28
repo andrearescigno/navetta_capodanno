@@ -1,15 +1,16 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { Bindings } from '../env';
-import { createBooking, deleteBooking, getBoard, listBookings, moveBooking, setAddress, setPaid, type Direction } from '../db/bookings';
+import { applyPlan, createBooking, deleteBooking, getBoard, listBookings, moveBooking, setAddress, setPaid, type Direction } from '../db/bookings';
 import { getRoute, getSettings, setRoute, updateSettings } from '../db/settings';
 import { DIR_WORD, isKind, MAX_TRIPS } from '../config';
 import { cleanAddress, cleanName, normalizePhone } from '../lib/normalize';
-import { buildExport } from '../lib/plan';
+import { buildExport, parsePlan } from '../lib/plan';
 import { createSession, passwordMatches, verifySession } from '../lib/session';
 import { MESSAGES } from './public';
 import { AdminPage } from '../views/AdminPage';
 import { LoginPage } from '../views/LoginPage';
+import { PlanPreview } from '../views/PlanPreview';
 
 const COOKIE = 'admin_session';
 
@@ -27,6 +28,7 @@ function messageFor(q: URLSearchParams): { text: string; ok: boolean } | undefin
     case 'address': return { text: MESSAGES.address, ok: false };
     case 'address_saved': return { text: 'Via salvata.', ok: true };
     case 'route': return { text: 'Prima scrivi nelle impostazioni gli indirizzi di partenza e della festa.', ok: false };
+    case 'imported': return { text: 'Giri riorganizzati.', ok: true };
     case 'moved': return { text: 'Spostamento fatto.', ok: true };
     case 'full': return { text: `Il giro ${n} di ${DIR_WORD[d]} è pieno.`, ok: false };
     case 'invalid': return { text: 'Giro non valido.', ok: false };
@@ -51,6 +53,12 @@ function optionalAddress(v: unknown): string | null | undefined {
   return cleanAddress(v) ?? undefined;
 }
 
+async function renderPanel(c: Context<{ Bindings: Bindings }>, message?: { text: string; ok: boolean }, status: 200 | 400 = 200) {
+  const [board, bookings, route] = await Promise.all([getBoard(c.env.DB), listBookings(c.env.DB), getRoute(c.env.DB)]);
+  const page = <AdminPage board={board} bookings={bookings} route={route} message={message} />;
+  return c.html('<!DOCTYPE html>' + page.toString(), status);
+}
+
 export const admin = new Hono<{ Bindings: Bindings }>();
 
 // Every state-changing request: same origin (CSRF) and, except login, a valid session.
@@ -67,9 +75,7 @@ admin.post('/admin/*', async (c, next) => {
 admin.get('/admin', async (c) => {
   const ok = await verifySession(getCookie(c, COOKIE), c.env.SESSION_SECRET, Date.now());
   if (!ok) return c.html('<!DOCTYPE html>' + (<LoginPage />).toString());
-  const [board, bookings, route] = await Promise.all([getBoard(c.env.DB), listBookings(c.env.DB), getRoute(c.env.DB)]);
-  const message = messageFor(new URL(c.req.url).searchParams);
-  return c.html('<!DOCTYPE html>' + (<AdminPage board={board} bookings={bookings} route={route} message={message} />).toString());
+  return renderPanel(c, messageFor(new URL(c.req.url).searchParams));
 });
 
 admin.get('/admin/export', async (c) => {
@@ -163,4 +169,28 @@ admin.post('/admin/settings', async (c) => {
     await setRoute(c.env.DB, { start: start ?? '', party: party ?? '' });
   }
   return c.redirect(back(r.ok ? { m: 'saved' } : { m: 'below', n: r.minTrips, d: r.dir }), 303);
+});
+
+const MAX_FILE = 200 * 1024;
+
+admin.post('/admin/import', async (c) => {
+  const { file } = await c.req.parseBody();
+  if (!(file instanceof File) || file.size === 0 || file.size > MAX_FILE) {
+    return renderPanel(c, { text: "Scegli il file JSON con la risposta dell'agente (massimo 200 KB).", ok: false }, 400);
+  }
+  const [raw, bookings, settings] = await Promise.all([file.text(), listBookings(c.env.DB), getSettings(c.env.DB)]);
+  const r = parsePlan(raw, bookings, settings);
+  if (!r.ok) return renderPanel(c, { text: r.error, ok: false }, 400);
+  return c.html('<!DOCTYPE html>' + (<PlanPreview plan={r.plan} raw={raw} bookings={bookings} />).toString());
+});
+
+admin.post('/admin/import/apply', async (c) => {
+  const { plan: raw } = await c.req.parseBody();
+  const [bookings, settings] = await Promise.all([listBookings(c.env.DB), getSettings(c.env.DB)]);
+  const r = parsePlan(typeof raw === 'string' ? raw : '', bookings, settings);
+  if (!r.ok) return renderPanel(c, { text: r.error, ok: false }, 400);
+  if (!(await applyPlan(c.env.DB, r.plan, bookings))) {
+    return renderPanel(c, { text: 'Le prenotazioni sono cambiate. Scarica di nuovo il JSON.', ok: false }, 400);
+  }
+  return c.redirect(back({ m: 'imported' }) + '#out', 303);
 });

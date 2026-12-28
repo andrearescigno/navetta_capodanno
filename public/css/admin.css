@@ -48,6 +48,14 @@ summary { min-height: 44px; padding: 10px 0; font-weight: 600; cursor: pointer; 
 .more { display: grid; gap: 10px; }
 .move { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 
+.plan ol { margin: 0; padding: 14px 14px 14px 38px; display: grid; gap: 12px; background: #fff; border-radius: 10px; }
+.plan li strong, .plan li span { display: block; overflow-wrap: anywhere; }
+.plan .changed { width: fit-content; margin-top: 4px; padding: 2px 8px; border-radius: 6px; background: #fff4d6; color: #6b4700; font-size: 14px; font-weight: 600; }
+.lead { margin: 12px 0; }
+.notes { margin: 0; padding-left: 20px; overflow-wrap: anywhere; }
+.confirm { position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 24px; padding: 12px 0; background: #f3f4f6; }
+section .stack + .stack { margin-top: 10px; }
+.stack h3 { margin: 0; }
 .stack { display: grid; gap: 14px; padding: 14px; background: #fff; border-radius: 10px; }
 .stack label, .login label { display: grid; gap: 4px; }
 .stack label.check { display: flex; gap: 10px; align-items: center; min-height: 44px; }

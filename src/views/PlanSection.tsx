@@ -15,6 +15,11 @@ export function PlanSection(props: { bookings: Booking[]; bookingsOpen: boolean 
         )}
         <a class="btn primary" href="/admin/export">Scarica JSON</a>
       </div>
+      <form method="post" action="/admin/import" enctype="multipart/form-data" class="stack">
+        <label>File JSON con la risposta dell'agente<input name="file" type="file" accept=".json,application/json,text/plain" required /></label>
+        <button type="submit" class="primary">Controlla la risposta</button>
+        <p class="muted">Prima di salvare vedi chi cambia giro.</p>
+      </form>
     </section>
   );
 }
