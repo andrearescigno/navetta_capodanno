@@ -16,7 +16,7 @@ describe('buildExport', () => {
       ['prompt', 'festa', 'posti_per_giro', 'max_giri_andata', 'max_giri_ritorno', 'persone']);
     expect(file).toMatchObject({ festa: 'Via Festa 2', posti_per_giro: 6, max_giri_andata: 4, max_giri_ritorno: 4 });
     expect(file.persone[0]).toEqual({
-      id: 12, nome: 'Marco Rossi', telefono: '+393381234567', biglietto: 'solo andata',
+      id: 12, nome: 'Marco Rossi', biglietto: 'solo andata',
       via_carico: 'Via Uno 1', via_scarico: null, giro_andata: 1, giro_ritorno: null,
     });
     expect(file.prompt).toContain('ogni giro parte dalla festa e torna alla festa');

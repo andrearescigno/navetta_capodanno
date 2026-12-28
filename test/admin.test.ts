@@ -190,7 +190,7 @@ describe('actions', () => {
 
   it('add manual rejects an invalid phone', async () => {
     const r = await adminPost('/admin/bookings', { name: 'Nonna Pina', phone: 'abc', kind: 'both' });
-    expect(await follow(r)).toContain('Scrivi un numero di telefono valido');
+    expect(await follow(r)).toContain('Il numero deve avere 10 cifre');
     expect(await listBookings(env.DB)).toHaveLength(0);
   });
 
@@ -294,7 +294,7 @@ describe('export', () => {
     expect(r.status).toBe(200);
     expect(r.headers.get('content-disposition')).toBe('attachment; filename="navetta-giri.json"');
     expect(r.headers.get('cache-control')).toBe('no-store');
-    expect((await r.json<any>()).persone[0]).toMatchObject({ nome: 'Uno Uno', telefono: '+393330000001' });
+    expect((await r.json<any>()).persone[0]).toMatchObject({ nome: 'Uno Uno' });
   });
 
   it('panel tells who has no address and to close bookings first', async () => {

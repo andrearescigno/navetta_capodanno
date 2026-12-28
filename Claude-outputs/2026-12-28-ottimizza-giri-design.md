@@ -74,7 +74,7 @@ Dopo l'import l'admin elenca le persone nell'ordine delle fermate. Chi si aggiun
   "max_giri_andata": 4,
   "max_giri_ritorno": 4,
   "persone": [
-    { "id": 12, "nome": "...", "telefono": "...", "biglietto": "andata e ritorno",
+    { "id": 12, "nome": "...", "biglietto": "andata e ritorno",
       "via_carico": "...", "via_scarico": "...", "giro_andata": 1, "giro_ritorno": 2 }
   ]
 }

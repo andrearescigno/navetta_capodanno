@@ -13,6 +13,11 @@ describe('normalizePhone', () => {
     expect(normalizePhone('39 338 123 4567')).toBe('+393381234567');
     expect(normalizePhone('393 123 4567')).toBe('+393931234567'); // 393 is also a mobile prefix
   });
+  it('wants exactly 10 digits for Italian numbers, however they are written', () => {
+    for (const p of ['12345678', '338 123 456', '338 123 45678', '+39 338 123 456', '0039 338 123 45678', '39 338 123 456']) {
+      expect(normalizePhone(p), p).toBeNull();
+    }
+  });
   it('keeps foreign numbers', () => {
     expect(normalizePhone('+41 79 123 45 67')).toBe('+41791234567');
   });

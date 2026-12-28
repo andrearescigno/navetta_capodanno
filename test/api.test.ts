@@ -52,7 +52,7 @@ describe('POST /api/bookings', () => {
     expect(await r.json()).toEqual({
       errors: {
         name: 'Scrivi nome e cognome (da 2 a 60 caratteri).',
-        phone: 'Scrivi un numero di telefono valido, ad esempio 338 123 4567.',
+        phone: 'Il numero deve avere 10 cifre, ad esempio 338 123 4567. Se è estero, scrivi anche il prefisso con il +.',
       },
     });
   });

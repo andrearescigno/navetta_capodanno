@@ -17,11 +17,11 @@ export function nameKey(name: string): string {
 
 /**
  * Normalise a phone number to +<digits>. Bare numbers are Italian (+39).
- * Returns null unless the result has 8–15 digits.
+ * Returns null unless Italian numbers have exactly 10 digits, foreign ones 8–15 with the prefix.
  */
 export function normalizePhone(raw: string): string | null {
   let p = raw.replace(/[\s\-.()]/g, '');
   if (p.startsWith('00')) p = '+' + p.slice(2);
   if (!p.startsWith('+')) p = (/^39\d{10}$/.test(p) ? '+' : '+39') + p; // 12 digits: 39 is already the prefix
-  return /^\+\d{8,15}$/.test(p) ? p : null;
+  return (p.startsWith('+39') ? /^\+39\d{10}$/ : /^\+\d{8,15}$/).test(p) ? p : null;
 }

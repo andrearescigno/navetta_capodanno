@@ -24,7 +24,7 @@ export function buildExport(bookings: Booking[], settings: Settings, party: stri
     max_giri_andata: settings.outTrips,
     max_giri_ritorno: settings.retTrips,
     persone: bookings.map((b) => ({
-      id: b.id, nome: b.name, telefono: b.phone, biglietto: KIND_LABEL[kindOf(b)].toLowerCase(),
+      id: b.id, nome: b.name, biglietto: KIND_LABEL[kindOf(b)].toLowerCase(),
       via_carico: b.pickup, via_scarico: b.dropoff, giro_andata: b.outTrip, giro_ritorno: b.retTrip,
     })),
   };

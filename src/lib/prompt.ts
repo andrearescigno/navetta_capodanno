@@ -5,7 +5,7 @@ Obiettivo: ricomponi i giri e l'ordine delle fermate in modo che ogni giro sia i
 
 Percorsi: c'è una sola auto e ogni giro parte dalla festa e torna alla festa. All'andata l'auto parte vuota dalla festa, carica le persone in "via_carico" e le porta alla festa. Al ritorno parte dalla festa con le persone, le lascia in "via_scarico" e torna vuota alla festa. La lunghezza di un giro è tutto il percorso, compreso il tratto a vuoto.
 
-Google Maps: usa gli strumenti che hai per trovare gli indirizzi e le distanze reali in auto. Non stimare a occhio: se non hai accesso a Google Maps, dillo e fermati. Invia a Google Maps solo gli indirizzi, mai nomi o telefoni.
+Google Maps: usa gli strumenti che hai per trovare gli indirizzi e le distanze reali in auto. Non stimare a occhio: se non hai accesso a Google Maps, dillo e fermati. Invia a Google Maps solo gli indirizzi, mai nomi.
 
 Regole: andata e ritorno sono indipendenti. Chi ha "giro_andata" va in un solo giro di andata; chi ha "giro_ritorno" in un solo giro di ritorno; chi ha null in un tratto non va inserito in quel tratto. Non superare "posti_per_giro", "max_giri_andata" e "max_giri_ritorno". Numera i giri da 1 senza salti. Non aggiungere, togliere o modificare persone.
 

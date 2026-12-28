@@ -19,7 +19,7 @@ export const toView = (b: Booking): BookingView => ({
 
 export const MESSAGES = {
   name: 'Scrivi nome e cognome (da 2 a 60 caratteri).',
-  phone: 'Scrivi un numero di telefono valido, ad esempio 338 123 4567.',
+  phone: 'Il numero deve avere 10 cifre, ad esempio 338 123 4567. Se è estero, scrivi anche il prefisso con il +.',
   kind: 'Scegli andata, ritorno o entrambi.',
   address: 'Scrivi via, numero civico e comune (da 5 a 120 caratteri).',
   sold_out: 'Posti esauriti per questo biglietto.',
