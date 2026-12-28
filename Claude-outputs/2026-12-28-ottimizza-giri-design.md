@@ -1,7 +1,7 @@
 # Riorganizzare i giri con un agente: specifica breve
 
 **Data:** 28 dicembre 2026
-**Stato:** da approvare
+**Stato:** approvata il 28 dicembre 2026
 
 ## Perché
 L'organizzatore guida la navetta la notte di Capodanno. Oggi i giri si riempiono in ordine di prenotazione, senza guardare dove abitano le persone. Vuole giri più corti possibile, calcolati da un agente AI che consulta Google Maps, senza studiare la mappa né spostare le persone una per una.
