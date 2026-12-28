@@ -119,7 +119,7 @@ function DirectionSection(props: { dir: Direction; board: Board; bookings: Booki
   );
 }
 
-export function AdminPage(props: { board: Board; bookings: Booking[]; party: string; notify: Notify; hasToken: boolean; message?: { text: string; ok: boolean } }) {
+export function AdminPage(props: { board: Board; bookings: Booking[]; party: string; contact: string; notify: Notify; hasToken: boolean; message?: { text: string; ok: boolean } }) {
   const total = props.bookings.length;
   const paid = props.bookings.filter((b) => b.paid);
   const euros = (list: Booking[]) => list.reduce((sum, b) => sum + PRICES[kindOf(b)], 0);
@@ -176,6 +176,8 @@ export function AdminPage(props: { board: Board; bookings: Booking[]; party: str
           <label>Giri di ritorno<input name="retTrips" type="number" inputmode="numeric" min={1} max={MAX_TRIPS} value={String(s.retTrips)} required /></label>
           <label>Indirizzo della festa<input name="partyAddress" maxlength={120} placeholder="Via Roma 12, Comune" value={props.party} /></label>
           <p class="saved">{props.party ? <>Indirizzo salvato: <strong>{props.party}</strong></> : 'Nessun indirizzo salvato'}</p>
+          <label>Il tuo numero, per chi deve annullare<input name="contactPhone" type="tel" inputmode="tel" value={props.contact} /></label>
+          <p class="saved">{props.contact ? <>Visibile sul sito: <strong>{props.contact}</strong></> : 'Nessun numero: sul sito non compare nulla'}</p>
           <label class="check"><input name="bookingsOpen" type="checkbox" checked={s.bookingsOpen} /> Prenotazioni aperte</label>
           <button type="submit" class="primary">Salva</button>
         </form>

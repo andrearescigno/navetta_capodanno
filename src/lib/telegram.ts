@@ -36,17 +36,17 @@ export async function findChat(token: string | undefined, code: string): Promise
   return m ? { chat: String(m.chat.id), name: m.chat.first_name ?? 'Telegram' } : null;
 }
 
-export function noticeText(title: string, b: Booking): string {
+export function noticeText(b: Booking): string {
   const kind = kindOf(b);
   const trips = [b.outTrip !== null && `andata giro ${b.outTrip}`, b.retTrip !== null && `ritorno giro ${b.retTrip}`].filter(Boolean).join(', ');
-  return `${title}: ${b.name}\n${KIND_LABEL[kind]}, ${PRICES[kind]} €\n${trips[0].toUpperCase()}${trips.slice(1)}`;
+  return `Nuova prenotazione: ${b.name}\n${KIND_LABEL[kind]}, ${PRICES[kind]} €\n${trips[0].toUpperCase()}${trips.slice(1)}`;
 }
 
 /** Tells the organiser. Meant for waitUntil: a failure here must never touch the booking. */
-export async function notifyOrganiser(env: Bindings, title: string, b: Booking): Promise<void> {
+export async function notifyOrganiser(env: Bindings, b: Booking): Promise<void> {
   try {
     const n = await getNotify(env.DB);
-    if (n.chat && n.on) await sendMessage(env.TELEGRAM_BOT_TOKEN, n.chat, noticeText(title, b));
+    if (n.chat && n.on) await sendMessage(env.TELEGRAM_BOT_TOKEN, n.chat, noticeText(b));
   } catch {
     // the admin panel remains the list that counts
   }

@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "npm run build:client && wrangler dev",
-    "build:client": "esbuild client/booking.ts client/scene.ts client/trip.ts --bundle --minify --format=esm --outdir=public/js",
+    "build:client": "esbuild client/booking.ts client/scene.ts --bundle --minify --format=esm --outdir=public/js",
     "build": "npm run build:client",
     "test": "vitest run",
     "deploy": "wrangler d1 migrations apply navetta-db --remote && wrangler deploy",

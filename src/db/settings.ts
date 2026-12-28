@@ -32,6 +32,15 @@ export async function getPartyAddress(db: D1Database): Promise<string> {
   return (await db.prepare('SELECT party_address FROM settings WHERE id = 1').first<string>('party_address')) ?? '';
 }
 
+/** The organiser's number as +<digits>, public on purpose; '' = not set, nothing is shown. */
+export async function getContact(db: D1Database): Promise<string> {
+  return (await db.prepare('SELECT contact_phone FROM settings WHERE id = 1').first<string>('contact_phone')) ?? '';
+}
+
+export async function setContact(db: D1Database, phone: string): Promise<void> {
+  await db.prepare('UPDATE settings SET contact_phone = ?1 WHERE id = 1').bind(phone).run();
+}
+
 export async function setPartyAddress(db: D1Database, address: string): Promise<void> {
   await db.prepare('UPDATE settings SET party_address = ?1 WHERE id = 1').bind(address).run();
 }

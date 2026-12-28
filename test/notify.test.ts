@@ -110,14 +110,6 @@ describe('notices', () => {
     expect(sent()[1].text).toBe('Nuova prenotazione: Terza Persona\nSolo ritorno, 15 €\nRitorno giro 1');
   });
 
-  it('tells who cancelled, once', async () => {
-    const token = (await (await post()).json<any>()).booking.token;
-    const cancel = () => SELF.fetch(`${ORIGIN}/p/${token}/annulla`, { method: 'POST', redirect: 'manual' });
-    await cancel(); await cancel();
-    await vi.waitFor(() => expect(sent()).toHaveLength(2));
-    expect(sent()[1].text).toBe('Prenotazione annullata: Marco Rossi\nAndata e ritorno, 20 €\nAndata giro 1, ritorno giro 1');
-  });
-
   it('a booking is saved even when Telegram is down', async () => {
     mode = 'down';
     expect((await post()).status).toBe(201);

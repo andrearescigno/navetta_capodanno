@@ -12,7 +12,7 @@ export function NotifySection({ n, hasToken }: { n: Notify; hasToken: boolean })
     <section id="notify">
       <h2>Notifiche</h2>
       <div class="stack notify">
-        <p>Un messaggio su Telegram per ogni prenotazione fatta dal sito e per ogni annullamento.</p>
+        <p>Un messaggio su Telegram per ogni prenotazione fatta dal sito.</p>
         {!hasToken && <p class="warn">Su Cloudflare manca il secret TELEGRAM_BOT_TOKEN con il token del bot.</p>}
         {n.chat && <p>{n.on ? 'Gli avvisi arrivano a ' : 'Notifiche spente. Erano collegate a '}<strong>{n.name}</strong></p>}
         {n.code && n.bot && (
