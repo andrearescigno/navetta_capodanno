@@ -1,3 +1,4 @@
 ADMIN_PASSWORD=scegli-una-password
 SESSION_SECRET=una-stringa-casuale-lunga
 PAYPAL_ME_USER=iltuonomepaypal
+TELEGRAM_BOT_TOKEN=

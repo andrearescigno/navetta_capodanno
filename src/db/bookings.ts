@@ -100,11 +100,11 @@ export async function getBookingsByTokens(db: D1Database, tokens: string[]): Pro
 }
 
 /** Cancelled by the passenger. The conditions are in the statement: a payment marked meanwhile is never lost. */
-export async function cancelBooking(db: D1Database, token: string): Promise<'ok' | 'refused' | 'not_found'> {
-  const res = await db.prepare(
-    'DELETE FROM bookings WHERE token = ?1 AND paid = 0 AND (SELECT bookings_open FROM settings WHERE id = 1) = 1',
-  ).bind(token).run();
-  if (res.meta.changes > 0) return 'ok';
+export async function cancelBooking(db: D1Database, token: string): Promise<Booking | 'refused' | 'not_found'> {
+  const gone = await db.prepare(
+    `DELETE FROM bookings WHERE token = ?1 AND paid = 0 AND (SELECT bookings_open FROM settings WHERE id = 1) = 1 RETURNING ${COLS}`,
+  ).bind(token).first<Row>();
+  if (gone) return toBooking(gone);
   return (await getBookingByToken(db, token)) ? 'refused' : 'not_found';
 }
 

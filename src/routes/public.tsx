@@ -4,6 +4,7 @@ import { cancelBooking, createBooking, getBoard, getBookingByToken, getBookingsB
 import { getSettings } from '../db/settings';
 import { cleanAddress, cleanName, normalizePhone } from '../lib/normalize';
 import { forgetBooking, ownTokens, rememberBooking } from '../lib/own';
+import { notifyOrganiser } from '../lib/telegram';
 import { DIR_WORD, isKind, kindOf, paypalBase, PRICES, type Kind } from '../config';
 import { PublicPage } from '../views/PublicPage';
 import { TripPage } from '../views/TripPage';
@@ -55,6 +56,7 @@ publicApi.post('/api/bookings', async (c) => {
   if (!('booking' in r)) {
     return c.json({ error: r.status, message: MESSAGES[r.status] }, 409);
   }
+  if (r.status === 'created') c.executionCtx.waitUntil(notifyOrganiser(c.env, 'Nuova prenotazione', r.booking));
   if (kindOf(r.booking) === kind) rememberBooking(c, r.booking.token);
   return c.json({ created: r.status === 'created', booking: toView(r.booking) }, r.status === 'created' ? 201 : 200);
 });
@@ -104,5 +106,6 @@ publicApi.post('/p/:token/annulla', async (c) => {
   const r = await cancelBooking(c.env.DB, token);
   if (r === 'refused') return c.redirect(`/p/${encodeURIComponent(token)}`, 303); // the page says why
   forgetBooking(c, token);
-  return c.redirect(`/?m=${r === 'ok' ? 'annullata' : 'assente'}#booking`, 303);
+  if (r !== 'not_found') c.executionCtx.waitUntil(notifyOrganiser(c.env, 'Prenotazione annullata', r));
+  return c.redirect(`/?m=${r === 'not_found' ? 'assente' : 'annullata'}#booking`, 303);
 });

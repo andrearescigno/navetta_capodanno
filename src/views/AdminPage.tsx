@@ -1,6 +1,8 @@
 import type { Booking, Board, Direction } from '../db/bookings';
 import { CAPACITY, KIND_LABEL, KINDS, kindOf, MAX_TRIPS, PRICES } from '../config';
 import { Layout } from './Layout';
+import type { Notify } from '../db/notify';
+import { NotifySection } from './NotifySection';
 import { PlanSection } from './PlanSection';
 import { freeLabel } from './TripTicket';
 
@@ -117,7 +119,7 @@ function DirectionSection(props: { dir: Direction; board: Board; bookings: Booki
   );
 }
 
-export function AdminPage(props: { board: Board; bookings: Booking[]; party: string; message?: { text: string; ok: boolean } }) {
+export function AdminPage(props: { board: Board; bookings: Booking[]; party: string; notify: Notify; hasToken: boolean; message?: { text: string; ok: boolean } }) {
   const total = props.bookings.length;
   const paid = props.bookings.filter((b) => b.paid);
   const euros = (list: Booking[]) => list.reduce((sum, b) => sum + PRICES[kindOf(b)], 0);
@@ -143,6 +145,7 @@ export function AdminPage(props: { board: Board; bookings: Booking[]; party: str
         <a class="btn" href="#organize">Organizza</a>
         <a class="btn" href="#add">Aggiungi</a>
         <a class="btn" href="#settings">Impostazioni</a>
+        <a class="btn" href="#notify">Notifiche</a>
       </nav>
 
       <DirectionSection dir="out" board={props.board} bookings={props.bookings} />
@@ -177,6 +180,8 @@ export function AdminPage(props: { board: Board; bookings: Booking[]; party: str
           <button type="submit" class="primary">Salva</button>
         </form>
       </section>
+
+      <NotifySection n={props.notify} hasToken={props.hasToken} />
     </Layout>
   );
 }

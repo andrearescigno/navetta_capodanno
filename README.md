@@ -47,6 +47,11 @@ Da quel momento ogni push su `main` aggiorna il sito da solo.
 3. In *Organizza i giri* premi **Scarica JSON** e dai il file a un agente che può usare Google Maps. Le istruzioni sono già nel file, che contiene nomi, telefoni e vie: dallo solo a un servizio di cui ti fidi.
 4. Salva la risposta come file `.json` e caricala nella stessa sezione. Controlla l'anteprima e premi **Applica i nuovi giri**.
 
+## Ricevere un avviso su Telegram
+
+1. Crea un bot con [@BotFather](https://t.me/BotFather) (`/newbot`) e salva il token su Cloudflare come secret `TELEGRAM_BOT_TOKEN`.
+2. In `/admin`, *Notifiche*, premi **Collega Telegram**, apri il bot, premi **Avvia**, poi torna e premi **Ho premuto Avvia**.
+
 ## Sviluppo in locale
 
 ```powershell

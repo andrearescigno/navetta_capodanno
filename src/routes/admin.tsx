@@ -3,10 +3,13 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { Bindings } from '../env';
 import { applyPlan, createBooking, deleteBooking, getBoard, listBookings, moveBooking, setAddress, setPaid, type Direction } from '../db/bookings';
 import { getPartyAddress, getSettings, setPartyAddress, updateSettings } from '../db/settings';
+import { getNotify, setChat, setNotifyOn, startLink } from '../db/notify';
 import { DIR_WORD, isKind, MAX_TRIPS } from '../config';
 import { cleanAddress, cleanName, normalizePhone } from '../lib/normalize';
 import { buildExport, parsePlan } from '../lib/plan';
 import { createSession, passwordMatches, verifySession } from '../lib/session';
+import { botUsername, findChat, sendMessage } from '../lib/telegram';
+import { newToken } from '../lib/token';
 import { MESSAGES } from './public';
 import { AdminPage } from '../views/AdminPage';
 import { LoginPage } from '../views/LoginPage';
@@ -29,6 +32,13 @@ function messageFor(q: URLSearchParams): { text: string; ok: boolean } | undefin
     case 'address_saved': return { text: 'Via salvata.', ok: true };
     case 'party': return { text: "Prima scrivi nelle impostazioni l'indirizzo della festa.", ok: false };
     case 'imported': return { text: 'Giri riorganizzati.', ok: true };
+    case 'tg_token': return { text: 'Telegram non accetta il token del bot. Controlla TELEGRAM_BOT_TOKEN su Cloudflare.', ok: false };
+    case 'tg_waiting': return { text: 'Non ho ancora trovato il tuo messaggio. Apri il bot, premi Avvia e riprova.', ok: false };
+    case 'tg_linked': return { text: 'Telegram collegato.', ok: true };
+    case 'tg_sent': return { text: 'Prova inviata.', ok: true };
+    case 'tg_failed': return { text: 'Telegram non ha consegnato la prova. Prova a ricollegarlo.', ok: false };
+    case 'tg_on': return { text: 'Notifiche accese.', ok: true };
+    case 'tg_off': return { text: 'Notifiche spente.', ok: true };
     case 'moved': return { text: 'Spostamento fatto.', ok: true };
     case 'full': return { text: `Il giro ${n} di ${DIR_WORD[d]} è pieno.`, ok: false };
     case 'invalid': return { text: 'Giro non valido.', ok: false };
@@ -54,8 +64,9 @@ function optionalAddress(v: unknown): string | null | undefined {
 }
 
 async function renderPanel(c: Context<{ Bindings: Bindings }>, message?: { text: string; ok: boolean }, status: 200 | 400 = 200) {
-  const [board, bookings, party] = await Promise.all([getBoard(c.env.DB), listBookings(c.env.DB), getPartyAddress(c.env.DB)]);
-  const page = <AdminPage board={board} bookings={bookings} party={party} message={message} />;
+  const [board, bookings, party, notify] = await Promise.all([
+    getBoard(c.env.DB), listBookings(c.env.DB), getPartyAddress(c.env.DB), getNotify(c.env.DB)]);
+  const page = <AdminPage board={board} bookings={bookings} party={party} notify={notify} hasToken={!!c.env.TELEGRAM_BOT_TOKEN} message={message} />;
   return c.html('<!DOCTYPE html>' + page.toString(), status);
 }
 
@@ -172,6 +183,36 @@ admin.post('/admin/settings', async (c) => {
   const r = await updateSettings(c.env.DB, { outTrips, retTrips, bookingsOpen: body.bookingsOpen === 'on' });
   if (r.ok && typeof body.partyAddress === 'string') await setPartyAddress(c.env.DB, party ?? '');
   return c.redirect(back(r.ok ? { m: 'saved' } : { m: 'below', n: r.minTrips, d: r.dir }) + '#settings', 303);
+});
+
+const toNotify = (m?: string) => back(m ? { m } : {}) + '#notify';
+
+admin.post('/admin/telegram/start', async (c) => {
+  const bot = await botUsername(c.env.TELEGRAM_BOT_TOKEN);
+  if (!bot) return c.redirect(toNotify('tg_token'), 303);
+  await startLink(c.env.DB, newToken(), bot);
+  return c.redirect(toNotify(), 303);
+});
+
+admin.post('/admin/telegram/check', async (c) => {
+  const { code } = await getNotify(c.env.DB);
+  const found = code && (await findChat(c.env.TELEGRAM_BOT_TOKEN, code));
+  if (!found) return c.redirect(toNotify('tg_waiting'), 303);
+  await setChat(c.env.DB, found.chat, found.name);
+  await sendMessage(c.env.TELEGRAM_BOT_TOKEN, found.chat, 'Notifiche della navetta collegate.');
+  return c.redirect(toNotify('tg_linked'), 303);
+});
+
+admin.post('/admin/telegram/test', async (c) => {
+  const { chat } = await getNotify(c.env.DB);
+  const ok = chat !== null && (await sendMessage(c.env.TELEGRAM_BOT_TOKEN, chat, 'Prova: le notifiche della navetta funzionano.'));
+  return c.redirect(toNotify(ok ? 'tg_sent' : 'tg_failed'), 303);
+});
+
+admin.post('/admin/telegram/toggle', async (c) => {
+  const on = (await c.req.parseBody()).on === '1';
+  await setNotifyOn(c.env.DB, on);
+  return c.redirect(toNotify(on ? 'tg_on' : 'tg_off'), 303);
 });
 
 const MAX_FILE = 200 * 1024;
