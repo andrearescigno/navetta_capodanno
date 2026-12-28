@@ -2,6 +2,7 @@ import type { Booking, Board, Direction } from '../db/bookings';
 import { CAPACITY, KIND_LABEL, KINDS, kindOf, MAX_TRIPS, PRICES } from '../config';
 import type { Route } from '../db/settings';
 import { Layout } from './Layout';
+import { PlanSection } from './PlanSection';
 import { freeLabel } from './TripTicket';
 
 const DIR_LABEL: Record<Direction, string> = { out: 'Andata', ret: 'Ritorno' };
@@ -140,12 +141,15 @@ export function AdminPage(props: { board: Board; bookings: Booking[]; route: Rou
       <nav aria-label="Sezioni">
         <a class="btn" href="#out">Andata</a>
         <a class="btn" href="#ret">Ritorno</a>
+        <a class="btn" href="#organize">Organizza</a>
         <a class="btn" href="#add">Aggiungi</a>
         <a class="btn" href="#settings">Impostazioni</a>
       </nav>
 
       <DirectionSection dir="out" board={props.board} bookings={props.bookings} />
       <DirectionSection dir="ret" board={props.board} bookings={props.bookings} />
+
+      <PlanSection bookings={props.bookings} bookingsOpen={s.bookingsOpen} />
 
       <section id="add">
         <h2>Aggiungi prenotazione</h2>

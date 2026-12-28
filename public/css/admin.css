@@ -40,6 +40,7 @@ nav { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .state { flex: none; font-size: 14px; font-weight: 600; padding: 2px 8px; border-radius: 6px; }
 li.paid .state { background: #e7f5ea; color: #1a6b32; }
 li.due .state { background: #fdecea; color: #8a1c12; }
+.warn { padding: 10px 12px; border-radius: 8px; background: #fff4d6; color: #6b4700; overflow-wrap: anywhere; }
 .address { overflow-wrap: anywhere; }
 .contact { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 li form button { width: 100%; }
@@ -53,4 +54,4 @@ summary { min-height: 44px; padding: 10px 0; font-weight: 600; cursor: pointer; 
 .login { max-width: 340px; margin: 12vh auto 0; display: grid; gap: 16px; }
 .login form { display: grid; gap: 14px; }
 
-@media (min-width: 640px) { .summary, nav { grid-template-columns: repeat(4, 1fr); } }
+@media (min-width: 640px) { .summary { grid-template-columns: repeat(4, 1fr); } nav { grid-template-columns: repeat(5, auto); } }

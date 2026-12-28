@@ -2,7 +2,7 @@ import { SELF, env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { createBooking, getBookingByToken, listBookings, moveBooking } from '../src/db/bookings';
 import { MESSAGES } from '../src/routes/public';
-import { getRoute, getSettings } from '../src/db/settings';
+import { getRoute, getSettings, setRoute } from '../src/db/settings';
 
 const ORIGIN = 'https://x';
 const form = (data: Record<string, string>) => new URLSearchParams(data).toString();
@@ -268,5 +268,39 @@ describe('addresses', () => {
     expect(at('Terza')).toBeGreaterThan(0);
     expect(at('Terza')).toBeLessThan(at('Seconda'));
     expect(at('Seconda')).toBeLessThan(at('Prima'));
+  });
+});
+
+describe('export', () => {
+  const download = async () => SELF.fetch(`${ORIGIN}/admin/export`, { headers: { cookie: await cookie() }, redirect: 'manual' });
+
+  it('needs a session', async () => {
+    await add('Uno Uno', '+393330000001');
+    const r = await SELF.fetch(`${ORIGIN}/admin/export`, { redirect: 'manual' });
+    expect(r.status).toBe(303);
+    expect(r.headers.get('location')).toBe('/admin');
+    expect(await r.text()).not.toContain('Uno Uno');
+  });
+
+  it('needs both route addresses', async () => {
+    await setRoute(env.DB, { start: 'Via Casa 1', party: '' });
+    expect(await follow(await download())).toContain('Prima scrivi nelle impostazioni gli indirizzi di partenza e della festa.');
+  });
+
+  it('downloads the bookings as JSON', async () => {
+    await setRoute(env.DB, { start: 'Via Casa 1', party: 'Via Festa 2' });
+    await add('Uno Uno', '+393330000001');
+    const r = await download();
+    expect(r.status).toBe(200);
+    expect(r.headers.get('content-disposition')).toBe('attachment; filename="navetta-giri.json"');
+    expect(r.headers.get('cache-control')).toBe('no-store');
+    expect((await r.json<any>()).persone[0]).toMatchObject({ nome: 'Uno Uno', telefono: '+393330000001' });
+  });
+
+  it('panel tells who has no address and to close bookings first', async () => {
+    await add('Uno Uno', '+393330000001');
+    const html = await panel();
+    expect(html).toContain('Mancano le vie di: Uno Uno (andata, ritorno)');
+    expect(html).toContain('Chiudi le prenotazioni prima di scaricare');
   });
 });

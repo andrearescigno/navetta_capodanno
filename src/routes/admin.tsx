@@ -2,9 +2,10 @@ import { Hono } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { Bindings } from '../env';
 import { createBooking, deleteBooking, getBoard, listBookings, moveBooking, setAddress, setPaid, type Direction } from '../db/bookings';
-import { getRoute, setRoute, updateSettings } from '../db/settings';
+import { getRoute, getSettings, setRoute, updateSettings } from '../db/settings';
 import { DIR_WORD, isKind, MAX_TRIPS } from '../config';
 import { cleanAddress, cleanName, normalizePhone } from '../lib/normalize';
+import { buildExport } from '../lib/plan';
 import { createSession, passwordMatches, verifySession } from '../lib/session';
 import { MESSAGES } from './public';
 import { AdminPage } from '../views/AdminPage';
@@ -25,6 +26,7 @@ function messageFor(q: URLSearchParams): { text: string; ok: boolean } | undefin
     case 'kind': return { text: MESSAGES.kind, ok: false };
     case 'address': return { text: MESSAGES.address, ok: false };
     case 'address_saved': return { text: 'Via salvata.', ok: true };
+    case 'route': return { text: 'Prima scrivi nelle impostazioni gli indirizzi di partenza e della festa.', ok: false };
     case 'moved': return { text: 'Spostamento fatto.', ok: true };
     case 'full': return { text: `Il giro ${n} di ${DIR_WORD[d]} è pieno.`, ok: false };
     case 'invalid': return { text: 'Giro non valido.', ok: false };
@@ -68,6 +70,18 @@ admin.get('/admin', async (c) => {
   const [board, bookings, route] = await Promise.all([getBoard(c.env.DB), listBookings(c.env.DB), getRoute(c.env.DB)]);
   const message = messageFor(new URL(c.req.url).searchParams);
   return c.html('<!DOCTYPE html>' + (<AdminPage board={board} bookings={bookings} route={route} message={message} />).toString());
+});
+
+admin.get('/admin/export', async (c) => {
+  const ok = await verifySession(getCookie(c, COOKIE), c.env.SESSION_SECRET, Date.now());
+  if (!ok) return c.redirect('/admin', 303);
+  const [bookings, settings, route] = await Promise.all([listBookings(c.env.DB), getSettings(c.env.DB), getRoute(c.env.DB)]);
+  if (!route.start || !route.party) return c.redirect(back({ m: 'route' }) + '#settings', 303);
+  return c.body(JSON.stringify(buildExport(bookings, settings, route), null, 2), 200, {
+    'content-type': 'application/json; charset=utf-8',
+    'content-disposition': 'attachment; filename="navetta-giri.json"',
+    'cache-control': 'no-store',
+  });
 });
 
 admin.post('/admin/login', async (c) => {
